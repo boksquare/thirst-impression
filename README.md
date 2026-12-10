@@ -35,6 +35,8 @@ WoW addons can't access the internet. Reviews travel between players over a hidd
 
 Any user can relay reviews, but a review its author sends directly always wins. If someone relays a changed copy of your review, your client corrects it.
 
+Reviews also sync over guild and party chat, and by hidden whispers to addon users you've already synced with. If someone takes over the channel (sets a password, kicks or bans), the addon moves to a backup channel (`ThirstImpression2` to `5`). Users who end up on different channels still sync by whisper.
+
 ## Known limits
 
 - The game doesn't tell addons who clicked a portal. A "port" means someone paid you by trade while in your party, and you cast a Portal before they left.

@@ -25,7 +25,8 @@ read_globals = {
 	"GetChannelName", "GetCoinTextureString", "GetGameMessageInfo", "GetNormalizedRealmName",
 	"GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealmName", "GetRealZoneText", "GetServerTime",
 	"GetTargetTradeMoney", "GetTime", "GetTradePlayerItemInfo", "GetTradePlayerItemLink",
-	"IsInGroup", "IsInRaid", "JoinChannelByName", "JoinTemporaryChannel", "LibStub",
+	"IsInGroup", "IsInGuild", "IsInRaid", "JoinChannelByName", "LeaveChannelByName",
+	"ERR_CHAT_PLAYER_NOT_FOUND_S", "JoinTemporaryChannel", "LibStub",
 	"NUM_CHAT_WINDOWS", "PlaySound", "ScrollBoxConstants", "ScrollUtil", "SetItemRef", "Settings", "SOUNDKIT",
 	"UIParent", "UNKNOWNOBJECT", "UnitClass", "UnitExists", "UnitIsUnit", "UnitName",
 	"date", "hooksecurefunc", "issecretvalue", "strlenutf8", "tinsert",
@@ -37,5 +38,6 @@ files["tests/"] = {
 		"ERR_TRADE_COMPLETE", "UnitExists", "UnitName", "UnitIsUnit", "IsInGroup", "IsInRaid",
 		"GetNumSubgroupMembers", "GetNumGroupMembers", "C_Map", "GetTargetTradeMoney",
 		"GetTradePlayerItemLink", "GetTradePlayerItemInfo", "C_Spell", "ThirstImpressionDB", "GetChannelName",
+		"ERR_CHAT_PLAYER_NOT_FOUND_S", "ChatFrame_AddMessageEventFilter",
 	},
 }

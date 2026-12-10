@@ -1,53 +1,141 @@
 local _, ns = ...
 
--- Sharing reviews between addon users over a hidden custom chat channel.
+-- Sharing reviews between addon users.
 --   R  one review, sent when a mage saves/edits/deletes.
---   H  digest of all reviews in 64 buckets, sent on join and every 15 min.
+--   H  digest of all reviews in 64 buckets.
 --   B  full contents of one bucket, sent in reply to a differing digest.
 -- Every client merges what it hears, so all copies converge.
+--
+-- Routes: a hidden custom channel (realm-wide), plus guild, party/raid and
+-- whispers to known peers. Custom channels can be taken over by whoever owns
+-- them, so a hijacked channel is marked bad and the next one is used, and
+-- peers that the channel can't reach are synced by whisper.
 
 local Comm = {}
 ns.Comm = Comm
 table.insert(ns.modules, Comm)
 
 Comm.PREFIX = "ThirstImp"
-Comm.CHANNEL = "ThirstImpression"
+Comm.CHANNELS = {
+	"ThirstImpression", "ThirstImpression2", "ThirstImpression3", "ThirstImpression4", "ThirstImpression5",
+}
 Comm.PROTOCOL = 1
 Comm.HELLO_INTERVAL = 900
-Comm.BUCKET_COOLDOWN = 60 -- don't resend the same bucket more often than this
+Comm.BUCKET_COOLDOWN = 60    -- don't resend the same bucket on the same route more often than this
 Comm.ROWS_PER_MSG = 30
+Comm.BAD_RETRY = 86400       -- retry a hijacked channel after a day
+Comm.PEER_TTL = 30 * 86400
+Comm.PEER_MAX = 300
+Comm.WHISPER_PEERS = 5       -- peers whispered per hello round
+Comm.CHANNEL_FRESH = 1800    -- peers heard on the channel this recently aren't whispered
+Comm.OFFLINE_BACKOFF = 3600
+Comm.GROUP_HELLO_COOLDOWN = 60
+
+-- Notices that mean someone hostile controls the channel.
+local HIJACK_NOTICES = { WRONG_PASSWORD = true, BANNED = true, PLAYER_KICKED = true, PLAYER_BANNED = true }
 
 local AceComm = LibStub("AceComm-3.0")
 local Serializer = LibStub("AceSerializer-3.0")
 local Deflate = LibStub("LibDeflate")
 AceComm:Embed(Comm)
 
-local pending = {}  -- [bucket] = true, buckets we should send
-local lastSent = {} -- [bucket] = GetTime()
-local seen = {}     -- [bucket] = { h = digest value, at = GetTime() } from others' B messages
+-- Game API, swappable for tests.
+Comm.api = {
+	GetChannelName = function(...) return GetChannelName(...) end,
+	Join = function(name) return (JoinTemporaryChannel or JoinChannelByName)(name) end,
+	Leave = function(name) return LeaveChannelByName(name) end,
+	IsInGuild = function() return IsInGuild() end,
+	IsInGroup = function() return IsInGroup() end,
+	IsInRaid = function() return IsInRaid() end,
+}
+local api = Comm.api
+
+local channel           -- name of the channel in use (or being joined)
+local pending = {}      -- [route] = { [bucket] = true }
+local lastSent = {}     -- [route .. "#" .. bucket] = GetTime()
+local seen = {}         -- [route] = { [bucket] = { h = digest, at = GetTime() } }
+local heardOnChannel = {} -- [peer] = GetTime()
+local whispered = {}    -- [peer] = GetTime() of our last whisper hello
+local offlineUntil = {} -- [peer] = GetTime()
+local lastGroupHello = -math.huge
+local lastChannelHello = -math.huge
 local flushQueued = false
-local helloTicker
+
+local function CDB()
+	local db = ns.db.comm
+	if not db then
+		db = { bad = {}, peers = {} }
+		ns.db.comm = db
+	end
+	return db
+end
+
+local function Lower(s)
+	return type(s) == "string" and s:lower() or nil
+end
+
+local OURS = {}
+for _, name in ipairs(Comm.CHANNELS) do OURS[name:lower()] = name end
 
 -- Channel -------------------------------------------------------------------
 
+function Comm.ChannelName()
+	return channel
+end
+
 function Comm.ChannelID()
-	local id = GetChannelName(Comm.CHANNEL)
-	id = ns.Safe(id)
+	if not channel then return nil end
+	local id = ns.Safe(api.GetChannelName(channel))
 	return (type(id) == "number" and id > 0) and id or nil
+end
+
+local function IsBad(name)
+	local t = CDB().bad[name]
+	return t ~= nil and ns.Now() - t < Comm.BAD_RETRY
+end
+
+local function PickChannel()
+	for _, name in ipairs(Comm.CHANNELS) do
+		if not IsBad(name) then return name end
+	end
 end
 
 local function HideChannel()
 	local remove = (ChatFrameUtil and ChatFrameUtil.RemoveChannel) or ChatFrame_RemoveChannel
-	if not remove then return end
+	if not (remove and channel) then return end
 	for i = 1, (NUM_CHAT_WINDOWS or 10) do
 		local cf = _G["ChatFrame" .. i]
-		if cf then pcall(remove, cf, Comm.CHANNEL) end
+		if cf then pcall(remove, cf, channel) end
 	end
 end
 
-local function ChannelFilter(_, _, _, _, _, _, _, _, _, _, channelBaseName)
-	channelBaseName = ns.Safe(channelBaseName)
-	return type(channelBaseName) == "string" and channelBaseName:lower() == Comm.CHANNEL:lower()
+-- Base channel name from a chat event's channelString ("5. Name") / baseName args.
+local function EventChannel(channelString, baseName)
+	baseName = Lower(ns.Safe(baseName))
+	if baseName and baseName ~= "" then return OURS[baseName] end
+	channelString = ns.Safe(channelString)
+	if type(channelString) ~= "string" then return nil end
+	return OURS[channelString:gsub("^%d+%.%s*", ""):lower()]
+end
+
+local function ChannelFilter(_, _, _, _, _, channelString, _, _, _, _, baseName)
+	return EventChannel(channelString, baseName) ~= nil
+end
+
+-- Hides "No player named X is currently playing." for our own whisper hellos.
+local notFoundPattern
+local function SystemFilter(_, _, msg)
+	msg = ns.Safe(msg)
+	if type(msg) ~= "string" or not ERR_CHAT_PLAYER_NOT_FOUND_S then return false end
+	if not notFoundPattern then
+		notFoundPattern = "^" .. ERR_CHAT_PLAYER_NOT_FOUND_S:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
+			:gsub("%%s", "(.+)") .. "$"
+	end
+	local name = msg:match(notFoundPattern)
+	local key = name and ns.NameKey(name)
+	if not key or not whispered[key] or GetTime() - whispered[key] > 10 then return false end
+	offlineUntil[key] = GetTime() + Comm.OFFLINE_BACKOFF
+	return true
 end
 
 local function AddFilters()
@@ -57,14 +145,16 @@ local function AddFilters()
 		"CHAT_MSG_CHANNEL_JOIN", "CHAT_MSG_CHANNEL_LEAVE" }) do
 		pcall(add, ev, ChannelFilter)
 	end
+	pcall(add, "CHAT_MSG_SYSTEM", SystemFilter)
 end
 
--- Joins the channel if not joined. Call from clicks too: Forever may require a
--- hardware event to join channels.
+-- Joins the best channel if not in one. Also called from clicks and /ti:
+-- Forever may require a hardware event to join channels.
 function Comm.EnsureJoined()
 	if Comm.ChannelID() then return true end
-	local join = JoinTemporaryChannel or JoinChannelByName
-	pcall(join, Comm.CHANNEL)
+	channel = PickChannel()
+	if not channel then return false end -- every channel hijacked: whispers/guild/party only
+	pcall(api.Join, channel)
 	C_Timer.After(2, Comm.OnJoined)
 	return false
 end
@@ -72,9 +162,34 @@ end
 function Comm.OnJoined()
 	if not Comm.ChannelID() then return end
 	HideChannel()
-	if not helloTicker then
-		C_Timer.After(30, Comm.SendHello)
-		helloTicker = C_Timer.NewTicker(Comm.HELLO_INTERVAL, Comm.SendHello)
+	if GetTime() - lastChannelHello > Comm.BUCKET_COOLDOWN then
+		lastChannelHello = GetTime()
+		C_Timer.After(10, function() Comm.SendHello("CHANNEL") end)
+	end
+end
+
+-- Marks a channel bad and moves on to the next one.
+function Comm.Hijacked(name, leave)
+	CDB().bad[name] = ns.Now()
+	if name ~= channel then return end
+	channel = nil
+	heardOnChannel = {} -- peers on the old channel may now need whispers
+	if leave then pcall(api.Leave, name) end
+	C_Timer.After(1, Comm.EnsureJoined)
+end
+
+local function OnNotice(notice, _, _, channelString, _, _, _, _, baseName)
+	local name = EventChannel(channelString, baseName)
+	notice = ns.Safe(notice)
+	if not name or name ~= channel then return end
+	if notice == "PASSWORD_CHANGED" then
+		-- New users can no longer join: everyone moves on together.
+		Comm.Hijacked(name, true)
+	elseif HIJACK_NOTICES[notice] then
+		-- Only act if we actually lost the channel.
+		C_Timer.After(1, function()
+			if channel == name and not Comm.ChannelID() then Comm.Hijacked(name, false) end
+		end)
 	end
 end
 
@@ -104,34 +219,115 @@ local function Decode(payload)
 	if ok and type(msg) == "table" then return msg end
 end
 
-local function Send(msg, prio)
-	local id = Comm.ChannelID()
-	if not id or Locked() then return false end
+local function IsWhisper(route)
+	return route:sub(1, 2) == "W:"
+end
+
+-- route: "CHANNEL", "GUILD", "PARTY", "RAID" or "W:<Name-Realm>"
+local function Send(msg, prio, route)
+	if Locked() then return false end
+	local dist, target
+	if route == "CHANNEL" then
+		local id = Comm.ChannelID()
+		if not id then return false end
+		dist, target = "CHANNEL", tostring(id)
+	elseif IsWhisper(route) then
+		dist, target = "WHISPER", route:sub(3)
+	elseif route == "GUILD" or route == "PARTY" or route == "RAID" then
+		dist = route
+	else
+		return false
+	end
 	msg.v = Comm.PROTOCOL
-	Comm:SendCommMessage(Comm.PREFIX, Encode(msg), "CHANNEL", tostring(id), prio or "BULK")
+	Comm:SendCommMessage(Comm.PREFIX, Encode(msg), dist, target, prio or "BULK")
 	return true
 end
 
+local function GroupRoute()
+	if not api.IsInGroup() then return nil end
+	return api.IsInRaid() and "RAID" or "PARTY"
+end
+
+-- Live update: every broadcast route we have.
 function Comm.SendReview(customer, author)
 	local e = ns.Data.Get(customer, author)
 	if not e then return end
-	Send({ t = "R", row = { customer, author, e.r, e.n, e.c, e.u, e.d and 1 or nil } }, "NORMAL")
+	local msg = { t = "R", row = { customer, author, e.r, e.n, e.c, e.u, e.d and 1 or nil } }
+	Send(msg, "NORMAL", "CHANNEL")
+	if api.IsInGuild() then Send(msg, "NORMAL", "GUILD") end
+	local group = GroupRoute()
+	if group then Send(msg, "NORMAL", group) end
 end
 
-function Comm.SendHello()
-	Send({ t = "H", d = ns.Data.Digest() })
+function Comm.SendHello(route)
+	return Send({ t = "H", d = ns.Data.Digest() }, "BULK", route or "CHANNEL")
 end
 
-local function SendBucket(b)
+local function PrunePeers()
+	local peers = CDB().peers
+	local now = ns.Now()
+	local list = {}
+	for key, t in pairs(peers) do
+		if now - t > Comm.PEER_TTL then
+			peers[key] = nil
+		else
+			list[#list + 1] = key
+		end
+	end
+	if #list > Comm.PEER_MAX then
+		table.sort(list, function(a, b) return peers[a] > peers[b] end)
+		for i = Comm.PEER_MAX + 1, #list do peers[list[i]] = nil end
+	end
+end
+
+-- Whispers a hello to recently seen peers the channel isn't reaching.
+function Comm.WhisperHellos()
+	local peers = CDB().peers
+	local now = GetTime()
+	local onChannel = Comm.ChannelID() ~= nil
+	local list = {}
+	for key in pairs(peers) do
+		local fresh = onChannel and heardOnChannel[key] and now - heardOnChannel[key] < Comm.CHANNEL_FRESH
+		local offline = offlineUntil[key] and offlineUntil[key] > now
+		if not fresh and not offline and key ~= ns.playerKey then list[#list + 1] = key end
+	end
+	table.sort(list, function(a, b) return peers[a] > peers[b] end)
+	for i = 1, math.min(#list, Comm.WHISPER_PEERS) do
+		whispered[list[i]] = now
+		Comm.SendHello("W:" .. list[i])
+	end
+end
+
+function Comm.HelloAll()
+	PrunePeers()
+	if Comm.ChannelID() then
+		lastChannelHello = GetTime()
+		Comm.SendHello("CHANNEL")
+	end
+	if api.IsInGuild() then Comm.SendHello("GUILD") end
+	Comm.WhisperHellos()
+end
+
+local function OnGroupChanged()
+	local route = GroupRoute()
+	if not route or GetTime() - lastGroupHello < Comm.GROUP_HELLO_COOLDOWN then return end
+	lastGroupHello = GetTime()
+	C_Timer.After(5, function()
+		local r = GroupRoute()
+		if r then Comm.SendHello(r) end
+	end)
+end
+
+local function SendBucket(b, route)
 	local rows = ns.Data.BucketRows(b)
 	local h = ns.Data.Digest()[b]
-	lastSent[b] = GetTime()
-	for i = 1, #rows, Comm.ROWS_PER_MSG do
+	lastSent[route .. "#" .. b] = GetTime()
+	for i = 1, math.max(#rows, 1), Comm.ROWS_PER_MSG do
 		local chunk = {}
 		for j = i, math.min(i + Comm.ROWS_PER_MSG - 1, #rows) do
 			chunk[#chunk + 1] = rows[j]
 		end
-		Send({ t = "B", b = b, h = h, rows = chunk })
+		Send({ t = "B", b = b, h = h, rows = chunk }, "BULK", route)
 	end
 end
 
@@ -140,16 +336,20 @@ local function Flush()
 	local now = GetTime()
 	local digest = ns.Data.Digest()
 	local again = false
-	for b in pairs(pending) do
-		local s = seen[b]
-		if s and s.h == digest[b] and now - s.at < 15 then
-			pending[b] = nil -- someone already sent what we have
-		elseif lastSent[b] and now - lastSent[b] < Comm.BUCKET_COOLDOWN then
-			again = true
-		else
-			pending[b] = nil
-			SendBucket(b)
+	for route, buckets in pairs(pending) do
+		for b in pairs(buckets) do
+			local s = seen[route] and seen[route][b]
+			local sentAt = lastSent[route .. "#" .. b]
+			if s and s.h == digest[b] and now - s.at < 15 then
+				buckets[b] = nil -- someone already sent what we have
+			elseif sentAt and now - sentAt < Comm.BUCKET_COOLDOWN then
+				again = true
+			else
+				buckets[b] = nil
+				SendBucket(b, route)
+			end
 		end
+		if next(buckets) == nil then pending[route] = nil end
 	end
 	if again then Comm.QueueFlush(Comm.BUCKET_COOLDOWN) end
 end
@@ -158,6 +358,11 @@ function Comm.QueueFlush(minDelay)
 	if flushQueued then return end
 	flushQueued = true
 	C_Timer.After((minDelay or 0) + 2 + math.random() * 8, Flush)
+end
+
+local function MarkPending(route, b)
+	pending[route] = pending[route] or {}
+	pending[route][b] = true
 end
 
 -- Receiving -----------------------------------------------------------------
@@ -172,12 +377,25 @@ local function MergeRow(row, sender)
 	end
 end
 
+local ROUTES = { CHANNEL = true, GUILD = true, PARTY = true, RAID = true }
+
 function Comm.OnMessage(_, payload, distribution, sender)
-	if distribution ~= "CHANNEL" then return end
 	sender = ns.NameKey(sender)
 	if not sender or sender == ns.playerKey then return end
+	local route
+	if distribution == "WHISPER" then
+		route = "W:" .. sender
+	elseif ROUTES[distribution] then
+		route = distribution
+	else
+		return
+	end
 	local msg = Decode(payload)
 	if not msg then return end
+
+	CDB().peers[sender] = ns.Now()
+	offlineUntil[sender] = nil
+	if route == "CHANNEL" then heardOnChannel[sender] = GetTime() end
 
 	if msg.t == "R" then
 		MergeRow(msg.row, sender)
@@ -186,7 +404,7 @@ function Comm.OnMessage(_, payload, distribution, sender)
 		local differs = false
 		for b = 1, ns.Data.BUCKETS do
 			if tonumber(msg.d[b]) ~= mine[b] then
-				pending[b] = true
+				MarkPending(route, b)
 				differs = true
 			end
 		end
@@ -195,9 +413,12 @@ function Comm.OnMessage(_, payload, distribution, sender)
 		local b = tonumber(msg.b)
 		if not b or b < 1 or b > ns.Data.BUCKETS then return end
 		for _, row in ipairs(msg.rows) do MergeRow(row, sender) end
-		seen[b] = { h = msg.h, at = GetTime() }
+		if not IsWhisper(route) then
+			seen[route] = seen[route] or {}
+			seen[route][b] = { h = msg.h, at = GetTime() }
+		end
 		if ns.Data.Digest()[b] ~= msg.h then
-			pending[b] = true -- we have something they don't
+			MarkPending(route, b) -- we have something they don't
 			Comm.QueueFlush()
 		end
 	end
@@ -205,13 +426,22 @@ end
 
 function Comm.DebugText()
 	local customers, reviews = ns.Data.Count()
-	return ("channel %s, customers %d, reviews %d"):format(
-		tostring(Comm.ChannelID() or "not joined"), customers, reviews)
+	local peers = 0
+	for _ in pairs(CDB().peers) do peers = peers + 1 end
+	local where = Comm.ChannelID() and (channel .. " (" .. Comm.ChannelID() .. ")")
+		or (PickChannel() and "not joined" or "whisper-only")
+	return ("channel %s, peers %d, customers %d, reviews %d"):format(where, peers, customers, reviews)
 end
 
 function Comm.Init()
+	CDB()
 	Comm:RegisterComm(Comm.PREFIX, Comm.OnMessage)
 	AddFilters()
 	ns.On("CHANNEL_UI_UPDATE", Comm.OnJoined)
+	ns.On("CHAT_MSG_CHANNEL_NOTICE", OnNotice)
+	ns.On("CHAT_MSG_CHANNEL_NOTICE_USER", OnNotice)
+	ns.On("GROUP_ROSTER_UPDATE", OnGroupChanged)
 	C_Timer.After(5, Comm.EnsureJoined)
+	C_Timer.After(30, Comm.HelloAll)
+	C_Timer.NewTicker(Comm.HELLO_INTERVAL, Comm.HelloAll)
 end
