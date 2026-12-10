@@ -1,0 +1,6 @@
+package-as: ThirstImpression
+
+ignore:
+  - tests
+  - .luacheckrc
+  - CONTRIBUTING.md

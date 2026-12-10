@@ -1,0 +1,29 @@
+## Interface: 16001
+## Title: Thirst Impression
+## Notes: Rate your water and portal customers. Ratings are shared between mages.
+## Author: boksquare
+## Version: 1.0.0
+## SavedVariables: ThirstImpressionDB
+## IconTexture: Interface\Icons\INV_Drink_18
+## AddonCompartmentFunc: ThirstImpression_OnCompartmentClick
+## X-License: MIT
+## X-Website: https://github.com/boksquare/thirst-impression
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\AceComm-3.0\ChatThrottleLib.lua
+Libs\AceComm-3.0\AceComm-3.0.lua
+Libs\AceSerializer-3.0\AceSerializer-3.0.lua
+Libs\LibDeflate\LibDeflate.lua
+
+Locales\enUS.lua
+Core.lua
+Data.lua
+Stats.lua
+Detect.lua
+Comm.lua
+UI\Widgets.lua
+UI\ChatLink.lua
+UI\RateFrame.lua
+UI\Warning.lua
+UI\Browser.lua
