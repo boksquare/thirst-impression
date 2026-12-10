@@ -1,7 +1,8 @@
 name: Release
 
 # Push a tag like v1.0.1 to build a zip and attach it to a GitHub release.
-# With the CF_API_KEY secret set, it also uploads to CurseForge.
+# With the CF_API_TOKEN secret set, it also uploads to CurseForge.
+# Tags containing "alpha" or "beta" upload as alpha/beta files.
 on:
   push:
     tags: ["v*"]
@@ -13,7 +14,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4

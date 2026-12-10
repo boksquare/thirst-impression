@@ -26,3 +26,9 @@
 
 - Use only Blizzard's public addon API. No automation of gameplay, no chat spam, no paid features.
 - Don't change the sync protocol without bumping `Comm.PROTOCOL` and keeping older clients working.
+
+## Releasing (maintainers)
+
+1. Bump `## Version` in `ThirstImpression.toc` and add a CHANGELOG entry.
+2. Push a tag: `git tag v1.0.1 && git push origin v1.0.1`. Tags containing `beta` or `alpha` upload as beta or alpha files.
+3. GitHub Actions builds the zip, attaches it to a GitHub Release, and uploads it to CurseForge (needs the `CF_API_TOKEN` secret).

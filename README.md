@@ -16,7 +16,7 @@ The addon only runs on mages.
 ## Install
 
 - **CurseForge:** search for *Thirst Impression*.
-- **Manual:** download the latest release zip and extract it into the `Interface\AddOns` folder of your WoW: Forever install. You should end up with `AddOns\ThirstImpression\ThirstImpression.toc`.
+- **Manual:** download the latest release zip and extract it into the `Interface\AddOns` folder of your WoW: Forever install. You should end up with `AddOns\ThirstImpression\ThirstImpression.toc`. If you use GitHub's *Download ZIP*, rename the extracted folder to `ThirstImpression`.
 
 ## Commands
 
