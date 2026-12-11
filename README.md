@@ -16,7 +16,7 @@ The addon only runs on mages.
 ## Install
 
 - **CurseForge:** search for *Thirst Impression*.
-- **Manual:** download the latest release zip and extract it into the `Interface\AddOns` folder of your WoW: Forever install. You should end up with `AddOns\ThirstImpression\ThirstImpression.toc`. If you use GitHub's *Download ZIP*, rename the extracted folder to `ThirstImpression`.
+- **Manual:** download the latest release zip and extract it into the `Interface\AddOns` folder of your WoW: Forever install. You should end up with `AddOns\ThirstImpression\ThirstImpression.toc`. If you use GitHub's *Download ZIP* instead, rename the extracted folder to `ThirstImpression`. That copy has no minimap button, because LibDBIcon is only added to release zips.
 
 ## Commands
 
@@ -25,6 +25,7 @@ The addon only runs on mages.
 | `/ti` | Open the browser (also in the addon compartment menu) |
 | `/ti rate <name>` | Rate or view a player |
 | `/ti stats` | Print your stats |
+| `/ti minimap` | Show or hide the minimap button (One For All and other button collectors pick it up) |
 | `/ti anywhere` | Toggle detection outside capital cities (also in Settings → AddOns) |
 | `/ti debug` | Print map ID, channel status and data counts |
 | `/ti sim <name>` | Fake a finished sale to test the prompt |

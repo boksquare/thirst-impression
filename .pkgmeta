@@ -1,5 +1,9 @@
 package-as: ThirstImpression
 
+externals:
+  Libs/LibDBIcon-1.0:
+    url: https://repos.wowace.com/wow/libdbicon-1-0/trunk/LibDBIcon-1.0
+
 ignore:
   - tests
   - .luacheckrc

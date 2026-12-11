@@ -172,6 +172,8 @@ local function Slash(msg)
 	elseif cmd == "anywhere" then
 		ns.db.settings.anywhere = not ns.db.settings.anywhere
 		ns.Print(ns.db.settings.anywhere and L.ANYWHERE_ON or L.ANYWHERE_OFF)
+	elseif cmd == "minimap" then
+		ns.MinimapButton.Toggle()
 	elseif cmd == "debug" then
 		ns.debug = true
 		ns.Print(ns.Detect.DebugText())

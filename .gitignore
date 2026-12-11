@@ -1,2 +1,4 @@
 .release/
+# Fetched by the packager (see .pkgmeta externals)
+Libs/LibDBIcon-1.0/
 *.zip
