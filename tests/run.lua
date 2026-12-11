@@ -268,7 +268,13 @@ local function Trade(name, money, water)
 	state.money = money
 	state.items = water and { 8079 } or {}
 	Fire("TRADE_SHOW")
+	Fire("TRADE_ACCEPT_UPDATE", 1, 0)
 	Fire("TRADE_ACCEPT_UPDATE", 1, 1)
+	-- The game empties the trade window before "Trade complete." arrives.
+	state.money, state.items = 0, {}
+	Fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+	Fire("TRADE_MONEY_CHANGED")
+	Fire("TRADE_ACCEPT_UPDATE", 0, 0)
 	Fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE)
 	state.npc = nil
 end
@@ -301,6 +307,21 @@ Test("money then water in separate trades", function()
 	Eq(#prompts, 0)
 	Trade("Buyer", 0, true)
 	Eq(#prompts, 1)
+end)
+
+Test("contents changed after an accept use the final offer", function()
+	state.npc, state.money, state.items = "Buyer", 500, { 8079 }
+	Fire("TRADE_SHOW")
+	Fire("TRADE_ACCEPT_UPDATE", 1, 0)
+	state.items = {} -- mage pulls the water back out; accepts reset
+	Fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+	Fire("TRADE_ACCEPT_UPDATE", 0, 0)
+	Fire("TRADE_ACCEPT_UPDATE", 1, 1)
+	state.money = 0
+	Fire("TRADE_MONEY_CHANGED")
+	Fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE)
+	Eq(#prompts, 0, "no water in the final trade")
+	Eq(Detect.sessions["Buyer-MyRealm"].paid, 500, "money from the final trade kept")
 end)
 
 Test("money only is not a service", function()

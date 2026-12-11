@@ -19,6 +19,8 @@ Detect.CAPITAL_MAPS = {
 	[85] = true, -- Orgrimmar
 	[88] = true, -- Thunder Bluff
 	[90] = true, -- Undercity
+	[1453] = true, [1455] = true, [1457] = true, -- Classic IDs: Stormwind, Ironforge, Darnassus
+	[1454] = true, [1456] = true, [1458] = true, -- Classic IDs: Orgrimmar, Thunder Bluff, Undercity
 }
 -- Fallback if map IDs differ on Forever.
 Detect.CAPITAL_NAMES = {
@@ -134,6 +136,16 @@ local function Snapshot()
 	trade.at = GetTime()
 end
 
+-- Once either side accepts, the contents are final (any change resets accepts).
+-- The game empties the window before "Trade complete.", so keep this copy.
+local function OnAcceptUpdate(playerAccepted, targetAccepted)
+	Snapshot()
+	if not trade.partner then return end
+	if ns.Safe(playerAccepted) == 1 or ns.Safe(targetAccepted) == 1 then
+		trade.locked = { money = trade.money, water = trade.water, at = trade.at }
+	end
+end
+
 function Detect.OnTradeShow()
 	trade = { partner = ns.UnitKey("NPC") }
 	Snapshot()
@@ -155,8 +167,12 @@ local function OnInfoMessage(msgType, msg)
 		isComplete = GetGameMessageInfo(msgType) == "ERR_TRADE_COMPLETE"
 	end
 	if not isComplete then return end
-	if trade.partner and trade.at and GetTime() - trade.at < 10 then
-		Detect.OnTradeComplete(trade.partner, trade.money, trade.water)
+	local final = trade.locked or trade
+	if trade.partner and final.at and GetTime() - final.at < 120 then
+		Detect.lastTrade = ("%s, %s, water %s"):format(ns.Display(trade.partner),
+			ns.FormatMoney(final.money), final.water and "yes" or "no")
+		if ns.debug then ns.Print("Trade: " .. Detect.lastTrade) end
+		Detect.OnTradeComplete(trade.partner, final.money, final.water)
 	end
 	trade = {}
 end
@@ -213,18 +229,18 @@ function Detect.Simulate(key)
 end
 
 function Detect.DebugText()
-	return ("map %s, capital %s, anywhere %s, sessions %d"):format(
+	return ("map %s, capital %s, anywhere %s, sessions %d, last trade: %s"):format(
 		tostring(Detect.MapID()), tostring(Detect.InCapital()),
 		tostring(ns.db.settings.anywhere), (function()
 			local n = 0
 			for _ in pairs(sessions) do n = n + 1 end
 			return n
-		end)())
+		end)(), Detect.lastTrade or "none")
 end
 
 function Detect.Init()
 	ns.On("TRADE_SHOW", Detect.OnTradeShow)
-	ns.On("TRADE_ACCEPT_UPDATE", Snapshot)
+	ns.On("TRADE_ACCEPT_UPDATE", OnAcceptUpdate)
 	ns.On("TRADE_MONEY_CHANGED", Snapshot)
 	ns.On("TRADE_TARGET_ITEM_CHANGED", Snapshot)
 	ns.On("TRADE_PLAYER_ITEM_CHANGED", Snapshot)
