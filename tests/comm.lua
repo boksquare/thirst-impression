@@ -354,6 +354,13 @@ Fire(gil, "CHANNEL_UI_UPDATE")
 RunTimers(10)
 Check(gil.chanByID[3] == "LocalDefense" and gil.ns.Comm.ChannelID() == 4, "moved behind later channel")
 
+-- On the main channel: no whisper hellos, so no "No player named" lines for offline users.
+Check(gil.ns.Comm.ChannelName() == "ThirstImpression", "gil on main channel")
+gil.ns.db.comm.peers["Gone-R"] = clock
+whispersBefore = stats.whispers
+gil.ns.Comm.HelloAll()
+Check(stats.whispers == whispersBefore, "no whispers while on the main channel")
+
 local h = Client("Hal") -- no default channels: joins after waiting, then moves back
 RunTimers(60)
 Check(h.ns.Comm.ChannelID() == 1, "joins alone after timeout")

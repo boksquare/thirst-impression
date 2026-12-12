@@ -34,7 +34,7 @@ Mages only.
 
 ## Sharing
 
-Addons can't use the internet. Reviews sync in-game between online addon users over a hidden channel, plus guild, party and whispers. A review sent by its author always wins over relayed copies. If the channel is taken over, the addon moves to a backup.
+Addons can't use the internet. Reviews sync in-game between online addon users over a hidden channel, plus guild and party. A review sent by its author always wins over relayed copies. If the channel is taken over, the addon moves to a backup and also whispers other users it knows.
 
 ## Limits
 

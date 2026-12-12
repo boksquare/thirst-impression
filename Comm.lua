@@ -356,9 +356,13 @@ end
 
 -- Whispers a hello to recently seen peers the channel isn't reaching.
 function Comm.WhisperHellos()
+	-- Only when the main channel isn't usable (taken over, or we were kicked).
+	-- On it, online users are reached there, and whispers would mostly hit
+	-- offline players and show "No player named ..." lines.
+	local onChannel = Comm.ChannelID() ~= nil
+	if onChannel and channel == Comm.CHANNELS[1] then return end
 	local peers = CDB().peers
 	local now = GetTime()
-	local onChannel = Comm.ChannelID() ~= nil
 	local list = {}
 	for key in pairs(peers) do
 		local fresh = onChannel and heardOnChannel[key] and now - heardOnChannel[key] < Comm.CHANNEL_FRESH

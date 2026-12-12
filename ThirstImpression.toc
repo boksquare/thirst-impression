@@ -2,7 +2,7 @@
 ## Title: Thirst Impression
 ## Notes: Rate your water and portal customers. Ratings are shared between mages.
 ## Author: boksquare
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: ThirstImpressionDB
 ## IconTexture: Interface\Icons\INV_Drink_18
 ## AddonCompartmentFunc: ThirstImpression_OnCompartmentClick
