@@ -8,6 +8,7 @@ ignore = {
 -- Globals the addon writes.
 globals = {
 	"ThirstImpressionDB",
+	"ChatTypeInfo", -- channel colors swapped along with channel slots
 	"ThirstImpression_OnCompartmentClick",
 	"SLASH_THIRSTIMPRESSION1",
 	"SLASH_THIRSTIMPRESSION2",

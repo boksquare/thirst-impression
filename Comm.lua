@@ -117,25 +117,58 @@ local function HideChannel()
 	end
 end
 
--- Moves our channel after every other joined channel, one slot at a time,
--- so General, Trade etc. keep their usual /1, /2 ... numbers.
-local moving = false
-local function MoveToEnd()
-	if moving or not api.Swap then return end
-	moving = true
-	local id = Comm.ChannelID()
-	for _ = 1, api.MAX_CHANNELS do
-		if not id then break end
-		local nextId
-		for i = id + 1, api.MAX_CHANNELS do
-			if ns.Safe(api.ChannelAt(i)) then nextId = i; break end
-		end
-		if not nextId or not pcall(api.Swap, id, nextId) then break end
-		-- If the swap hasn't applied yet, the next CHANNEL_UI_UPDATE resumes.
-		if Comm.ChannelID() ~= nextId then break end
-		id = nextId
+-- Moves our channel after every other joined channel, one slot per step,
+-- so General, Trade etc. keep their usual /1, /2 ... numbers. Steps are spaced
+-- out so it works whether the game applies a swap at once or a moment later.
+local move = { note = "none", queued = false, blockedUntil = 0 }
+
+local function NextOccupied(id)
+	for i = id + 1, api.MAX_CHANNELS do
+		if ns.Safe(api.ChannelAt(i)) then return i end
 	end
-	moving = false
+end
+
+-- Chat colors are keyed by slot; keep them with their channel, like Blizzard's chat settings do.
+local function SwapColors(i, j)
+	if type(ChatTypeInfo) ~= "table" then return end
+	local a, b = "CHANNEL" .. i, "CHANNEL" .. j
+	ChatTypeInfo[a], ChatTypeInfo[b] = ChatTypeInfo[b], ChatTypeInfo[a]
+end
+
+local function MoveStep()
+	move.queued = false
+	local id = Comm.ChannelID()
+	local last = move.last
+	move.last = nil
+	if last then
+		if id ~= last.to then
+			move.note = ("swap %d>%d had no effect"):format(last.from, last.to)
+			move.blockedUntil = GetTime() + 60
+			return
+		end
+		SwapColors(last.from, last.to)
+	end
+	if not id then return end
+	local nextId = NextOccupied(id)
+	if not nextId then
+		if last then move.note = "moved to " .. id end
+		return
+	end
+	if not api.Swap then move.note = "no swap API"; return end
+	local ok, err = pcall(api.Swap, id, nextId)
+	if not ok then
+		move.note = "swap error: " .. tostring(err)
+		move.blockedUntil = GetTime() + 60
+		return
+	end
+	move.last = { from = id, to = nextId }
+	Comm.MoveToEnd()
+end
+
+function Comm.MoveToEnd()
+	if move.queued or GetTime() < move.blockedUntil then return end
+	move.queued = true
+	C_Timer.After(1, MoveStep)
 end
 
 -- True once any channel other than ours is joined (default channels are in).
@@ -200,7 +233,7 @@ end
 function Comm.OnJoined()
 	if not Comm.ChannelID() then return end
 	HideChannel()
-	MoveToEnd()
+	Comm.MoveToEnd()
 	if GetTime() - lastChannelHello > Comm.BUCKET_COOLDOWN then
 		lastChannelHello = GetTime()
 		C_Timer.After(10, function() Comm.SendHello("CHANNEL") end)
@@ -220,6 +253,7 @@ end
 local function OnNotice(notice, _, _, channelString, _, _, _, _, baseName)
 	local name = EventChannel(channelString, baseName)
 	notice = ns.Safe(notice)
+	if notice == "YOU_JOINED" or notice == "YOU_CHANGED" then Comm.MoveToEnd() end
 	if not name or name ~= channel then return end
 	if notice == "PASSWORD_CHANGED" then
 		-- New users can no longer join: everyone moves on together.
@@ -469,7 +503,13 @@ function Comm.DebugText()
 	for _ in pairs(CDB().peers) do peers = peers + 1 end
 	local where = Comm.ChannelID() and (channel .. " (" .. Comm.ChannelID() .. ")")
 		or (PickChannel() and "not joined" or "whisper-only")
-	return ("channel %s, peers %d, customers %d, reviews %d"):format(where, peers, customers, reviews)
+	local slots = {}
+	for i = 1, api.MAX_CHANNELS do
+		local name = ns.Safe(api.ChannelAt(i))
+		if type(name) == "string" then slots[#slots + 1] = i .. " " .. name end
+	end
+	return ("channel %s, peers %d, customers %d, reviews %d\nslots: %s; move: %s"):format(where, peers,
+		customers, reviews, #slots > 0 and table.concat(slots, ", ") or "none", move.note)
 end
 
 function Comm.Init()
@@ -480,6 +520,7 @@ function Comm.Init()
 	ns.On("CHAT_MSG_CHANNEL_NOTICE", OnNotice)
 	ns.On("CHAT_MSG_CHANNEL_NOTICE_USER", OnNotice)
 	ns.On("GROUP_ROSTER_UPDATE", OnGroupChanged)
+	ns.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(10, Comm.MoveToEnd) end)
 	-- Join after the default channels so ours doesn't take /1. Gives up waiting after 30s.
 	local waited = 0
 	local function FirstJoin()

@@ -177,7 +177,7 @@ local function Slash(msg)
 	elseif cmd == "debug" then
 		ns.debug = true
 		ns.Print(ns.Detect.DebugText())
-		ns.Print(ns.Comm.DebugText())
+		for line in ns.Comm.DebugText():gmatch("[^\n]+") do ns.Print(line) end
 	elseif cmd == "sim" then
 		local key = ns.NameKey(rest)
 		if not key then return ns.Print(L.NEED_NAME) end

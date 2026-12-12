@@ -334,6 +334,7 @@ Check(gil.chanByID[1] == "General" and gil.chanByID[2] == "Trade" and gil.ns.Com
 	"joins after default channels")
 gil.chanByID[4] = "LocalDefense" -- a channel joined after ours
 Fire(gil, "CHANNEL_UI_UPDATE")
+RunTimers(10)
 Check(gil.chanByID[3] == "LocalDefense" and gil.ns.Comm.ChannelID() == 4, "moved behind later channel")
 
 local h = Client("Hal") -- no default channels: joins after waiting, then moves back
@@ -341,8 +342,19 @@ RunTimers(60)
 Check(h.ns.Comm.ChannelID() == 1, "joins alone after timeout")
 h.chanByID[2], h.chanByID[3] = "General", "Trade"
 Fire(h, "CHANNEL_UI_UPDATE")
+RunTimers(10)
 Check(h.chanByID[1] == "General" and h.chanByID[2] == "Trade" and h.ns.Comm.ChannelID() == 3,
 	"gives /1 back to General")
+Check(h.ns.Comm.DebugText():find("slots: 1 General, 2 Trade, 3 ThirstImpression; move: moved to 3", 1, true),
+	"debug lists slots")
+
+local ivy = Client("Ivy")
+RunTimers(60)
+ivy.ns.Comm.api.Swap = function() end -- game ignores the swap
+ivy.chanByID[2] = "General"
+Fire(ivy, "CHANNEL_UI_UPDATE")
+RunTimers(10)
+Check(ivy.ns.Comm.DebugText():find("move: swap 1>2 had no effect", 1, true), "failed swap reported")
 
 print(failed == 0 and "comm: all passed" or ("comm: %d failed"):format(failed))
 os.exit(failed == 0 and 0 or 1)
