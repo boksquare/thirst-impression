@@ -9,6 +9,7 @@ A WoW: Forever addon that lets mages rate the customers who buy their water and 
 - **Ratings and notes.** Give 1–5 stars and an optional note of up to 200 characters. Each mage gets one review per customer and can edit or delete it later. Reviews are listed oldest first, with the mage's name on each.
 - **Low-rating warning.** If a customer averaging under 3 stars joins your party or opens a trade with you, you get a popup with their latest note and a line in chat.
 - **Browser.** A searchable list of every rated customer, sortable by name, rating, number of reviews or date.
+- **To rate list.** Every sale you haven't rated yet is saved to the *To rate* tab in `/ti`, so a prompt lost in busy chat isn't lost for good. Left-click a customer to rate them (which removes them from the list), or right-click to remove them without rating. `/ti` opens on this tab whenever someone is waiting.
 - **Stats.** Customers served, ports, water sales and gold earned, tracked per character.
 
 The addon only runs on mages.

@@ -23,6 +23,7 @@ Locales\enUS.lua
 Core.lua
 Data.lua
 Stats.lua
+Pending.lua
 Detect.lua
 Comm.lua
 UI\Widgets.lua

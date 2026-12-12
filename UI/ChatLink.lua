@@ -11,10 +11,7 @@ function ns.Link(action, key, text)
 end
 
 function Prompt.Show(key, s)
-	local what = {}
-	if s.portal then what[#what + 1] = L.PORTAL end
-	if s.water then what[#what + 1] = L.WATER end
-	ns.Print(L.SERVED:format(ns.Display(key), table.concat(what, " + "), ns.FormatMoney(s.paid))
+	ns.Print(L.SERVED:format(ns.Display(key), ns.W.ServiceText(s), ns.FormatMoney(s.paid))
 		.. " " .. ns.Link("rate", key, L.RATE))
 end
 

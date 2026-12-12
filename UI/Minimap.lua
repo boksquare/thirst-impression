@@ -36,6 +36,8 @@ function MinimapButton.Init()
 			tip:AddLine(L.TITLE)
 			tip:AddLine(L.TIP_LEFT, 1, 1, 1)
 			tip:AddLine(L.TIP_RIGHT, 1, 1, 1)
+			local n = ns.Pending.Count()
+			if n > 0 then tip:AddLine(L.TIP_PENDING:format(n), 1, 0.82, 0) end
 			tip:AddLine(ns.Stats.Text(), 0.7, 0.7, 0.7)
 		end,
 	})

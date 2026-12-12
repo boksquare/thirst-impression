@@ -20,7 +20,7 @@ read_globals = {
 	"C_ChatInfo", "C_Map", "C_Spell", "C_Texture", "C_Timer",
 	"ChatFontNormal", "ChatFrame_AddMessageEventFilter", "ChatFrame_RemoveChannel", "ChatFrameUtil",
 	"CreateDataProvider", "CreateFrame", "CreateScrollBoxListLinearView",
-	"DEFAULT_CHAT_FRAME", "ERR_TRADE_COMPLETE", "EventRegistry",
+	"DEFAULT_CHAT_FRAME", "ERR_TRADE_COMPLETE", "EventRegistry", "GameTooltip",
 	"GameFontHighlightSmall", "GameFontNormalSmall",
 	"GetChannelName", "GetCoinTextureString", "GetGameMessageInfo", "GetNormalizedRealmName",
 	"GetNumGroupMembers", "GetNumSubgroupMembers", "GetRealmName", "GetRealZoneText", "GetServerTime",

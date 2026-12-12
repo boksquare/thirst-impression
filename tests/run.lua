@@ -74,6 +74,7 @@ Load("Locales/enUS.lua")
 Load("Core.lua")
 Load("Data.lua")
 Load("Stats.lua")
+Load("Pending.lua")
 Load("Detect.lua")
 
 ns.Prompt = { Show = function(key, s) prompts[#prompts + 1] = { key = key, s = s } end }
@@ -84,6 +85,7 @@ ns.realm = "MyRealm"
 ns.playerKey = "Mage-MyRealm"
 ns.active = true
 ns.Detect.Init()
+ns.Pending.Init()
 
 -- Test harness ----------------------------------------------------------------
 
@@ -405,6 +407,62 @@ Test("sessions expire", function()
 	Detect.Purge()
 	Trade("Buyer", 0, true)
 	Eq(#prompts, 0)
+end)
+
+-- To rate list -------------------------------------------------------------------
+
+local Pending = ns.Pending
+
+Test("unrated service goes on the to-rate list", function()
+	Trade("Buyer", 500, true)
+	Eq(Pending.Count(), 1)
+	local row = Pending.Rows()[1]
+	Eq(row.key, "Buyer-MyRealm")
+	Eq(row.paid, 500)
+	Eq(row.water, true)
+end)
+
+Test("repeat purchase before rating adds up", function()
+	Trade("Buyer", 500, true)
+	clock = clock + 60
+	Trade("Buyer", 300, true)
+	Eq(Pending.Count(), 1)
+	Eq(Pending.Rows()[1].paid, 800)
+end)
+
+Test("rating takes them off the list", function()
+	Trade("Buyer", 500, true)
+	Trade("Other", 500, true)
+	Data.SetMine("Buyer-MyRealm", 4, "")
+	Eq(Pending.Count(), 1)
+	Eq(Pending.Rows()[1].key, "Other-MyRealm")
+end)
+
+Test("someone else's review doesn't clear your list", function()
+	Trade("Buyer", 500, true)
+	Data.Merge("Buyer-MyRealm", "Other-MyRealm", { r = 5, n = "", c = clock, u = clock }, "Other-MyRealm")
+	Eq(Pending.Count(), 1)
+end)
+
+Test("already rated customers are not added", function()
+	Data.SetMine("Buyer-MyRealm", 4, "")
+	Trade("Buyer", 500, true)
+	Eq(Pending.Count(), 0)
+end)
+
+Test("remove and cap", function()
+	Trade("Buyer", 500, true)
+	Pending.Remove("Buyer-MyRealm")
+	Eq(Pending.Count(), 0)
+	for i = 1, Pending.MAX + 5 do
+		clock = clock + 1
+		Pending.Add("C" .. i .. "-MyRealm", { paid = 1, water = true })
+	end
+	Eq(Pending.Count(), Pending.MAX)
+	local keep = {}
+	for _, r in ipairs(Pending.Rows()) do keep[r.key] = true end
+	Eq(keep["C1-MyRealm"], nil, "oldest dropped")
+	Eq(keep["C" .. (Pending.MAX + 5) .. "-MyRealm"], true, "newest kept")
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

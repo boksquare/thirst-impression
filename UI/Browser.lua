@@ -2,100 +2,182 @@ local _, ns = ...
 local L = ns.L
 local W = ns.W
 
--- Searchable, sortable list of all rated customers + this character's stats.
+-- Main window. Two tabs:
+--   Customers  every rated customer, searchable and sortable
+--   To rate    customers you served but haven't rated yet
+-- Footer: this character's stats.
 local Browser = {}
 ns.Browser = Browser
 
-local f, provider
-local sortKey, sortDesc = "last", true
+local f
+local mode = "customers"
 local search = ""
 
-local COLS = {
-	{ key = "name", text = L.COL_NAME, x = 8, w = 170 },
-	{ key = "avg", text = L.COL_RATING, x = 180, w = 60 },
-	{ key = "count", text = L.COL_COUNT, x = 242, w = 60 },
-	{ key = "last", text = L.COL_UPDATED, x = 304, w = 100 },
+local MODES = {
+	customers = {
+		cols = {
+			{ key = "name", text = L.COL_NAME, x = 8, w = 170 },
+			{ key = "avg", text = L.COL_RATING, x = 180, w = 60 },
+			{ key = "count", text = L.COL_COUNT, x = 242, w = 60 },
+			{ key = "last", text = L.COL_UPDATED, x = 304, w = 100 },
+		},
+		sortKey = "last", sortDesc = true,
+		empty = L.EMPTY,
+	},
+	pending = {
+		cols = {
+			{ key = "name", text = L.COL_NAME, x = 8, w = 170 },
+			{ key = "service", text = L.COL_SERVICE, x = 180, w = 90 },
+			{ key = "paid", text = L.COL_PAID, x = 272, w = 70 },
+			{ key = "t", text = L.COL_WHEN, x = 344, w = 70 },
+		},
+		sortKey = "t", sortDesc = true,
+		empty = L.EMPTY_PENDING,
+	},
 }
 
 local function Rows()
+	local m = MODES[mode]
+	local source = mode == "pending" and ns.Pending.Rows() or ns.Data.Customers()
 	local rows = {}
 	local needle = search:lower()
-	for _, row in ipairs(ns.Data.Customers()) do
+	for _, row in ipairs(source) do
 		row.name = ns.Display(row.key)
+		if mode == "pending" then row.service = W.ServiceText(row) end
 		if needle == "" or row.name:lower():find(needle, 1, true) then
 			rows[#rows + 1] = row
 		end
 	end
+	local key, desc = m.sortKey, m.sortDesc
 	table.sort(rows, function(a, b)
-		local x, y = a[sortKey], b[sortKey]
+		local x, y = a[key], b[key]
 		if x == y then return a.name < b.name end
-		if sortDesc then return x > y end
+		if desc then return x > y end
 		return x < y
 	end)
 	return rows
 end
 
+local function UpdateTabs()
+	local n = ns.Pending.Count()
+	f.tabPending:SetText(L.TAB_PENDING:format(n))
+	f.tabCustomers:SetEnabled(mode ~= "customers")
+	f.tabPending:SetEnabled(mode ~= "pending")
+end
+
 local function Refresh()
 	if not (f and f:IsShown()) then return end
+	local m = MODES[mode]
+	for i, col in ipairs(m.cols) do
+		local h = f.headers[i]
+		h:SetText(col.text)
+		h:SetWidth(col.w)
+		h:ClearAllPoints()
+		h:SetPoint("TOPLEFT", 20 + col.x, -96)
+	end
+	UpdateTabs()
 	local rows = Rows()
-	provider = CreateDataProvider(rows)
-	f.scroll:SetDataProvider(provider, ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
+	f.scroll:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
+	f.empty:SetText(m.empty)
 	f.empty:SetShown(#rows == 0)
 	f.stats:SetText(ns.Stats.Text(true))
+end
+
+local function SetMode(m)
+	mode = m
+	Refresh()
+end
+
+local function RowEnter(self)
+	if mode ~= "pending" then return end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(ns.Display(self.key))
+	GameTooltip:AddLine(L.PENDING_TIP, 1, 1, 1)
+	GameTooltip:Show()
 end
 
 local function InitRow(button, row)
 	if not button.cells then
 		button:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+		button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		button.cells = {}
-		for i, col in ipairs(COLS) do
+		for i = 1, 4 do
 			local fs = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			fs:SetPoint("LEFT", col.x, 0)
-			fs:SetWidth(col.w)
 			fs:SetJustifyH("LEFT")
 			fs:SetWordWrap(false)
 			button.cells[i] = fs
 		end
-		button:SetScript("OnClick", function(self) ns.RateFrame.Open(self.key) end)
+		button:SetScript("OnClick", function(self, mouse)
+			if mode == "pending" and mouse == "RightButton" then
+				ns.Pending.Remove(self.key)
+			else
+				ns.RateFrame.Open(self.key)
+			end
+		end)
+		button:SetScript("OnEnter", RowEnter)
+		button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	end
+	for i, col in ipairs(MODES[mode].cols) do
+		local fs = button.cells[i]
+		fs:ClearAllPoints()
+		fs:SetPoint("LEFT", col.x, 0)
+		fs:SetWidth(col.w)
 	end
 	button.key = row.key
 	button.cells[1]:SetText(row.name)
-	button.cells[2]:SetText(W.RatingText(row.avg))
-	button.cells[3]:SetText(row.count)
-	button.cells[4]:SetText(W.Date(row.last))
+	if mode == "pending" then
+		button.cells[2]:SetText(row.service)
+		button.cells[3]:SetText(ns.FormatMoney(row.paid))
+		button.cells[4]:SetText(W.When(row.t))
+	else
+		button.cells[2]:SetText(W.RatingText(row.avg))
+		button.cells[3]:SetText(row.count)
+		button.cells[4]:SetText(W.Date(row.last))
+	end
 end
 
 local function Build()
-	f = W.Window("ThirstImpressionBrowser", 460, 460, L.TITLE)
+	f = W.Window("ThirstImpressionBrowser", 460, 480, L.TITLE)
+
+	f.tabCustomers = W.Button(f, L.TAB_CUSTOMERS, 110)
+	f.tabCustomers:SetPoint("TOPLEFT", 24, -40)
+	f.tabCustomers:SetScript("OnClick", function() SetMode("customers") end)
+
+	f.tabPending = W.Button(f, "", 110)
+	f.tabPending:SetPoint("LEFT", f.tabCustomers, "RIGHT", 6, 0)
+	f.tabPending:SetScript("OnClick", function() SetMode("pending") end)
 
 	local searchBox = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
-	searchBox:SetSize(200, 20)
-	searchBox:SetPoint("TOPLEFT", 26, -40)
+	searchBox:SetSize(180, 20)
+	searchBox:SetPoint("TOPLEFT", 30, -70)
 	searchBox:HookScript("OnTextChanged", function(self)
 		search = self:GetText() or ""
 		Refresh()
 	end)
 
-	for _, col in ipairs(COLS) do
+	f.headers = {}
+	for i = 1, 4 do
 		local h = CreateFrame("Button", nil, f)
-		h:SetSize(col.w, 18)
-		h:SetPoint("TOPLEFT", 20 + col.x, -70)
+		h:SetHeight(18)
 		h:SetNormalFontObject(GameFontNormalSmall)
 		h:SetHighlightFontObject(GameFontHighlightSmall)
-		h:SetText(col.text)
+		h:SetText(" ")
 		h:GetFontString():SetPoint("LEFT")
 		h:SetScript("OnClick", function()
-			if sortKey == col.key then
-				sortDesc = not sortDesc
+			local m = MODES[mode]
+			local key = m.cols[i].key
+			if m.sortKey == key then
+				m.sortDesc = not m.sortDesc
 			else
-				sortKey, sortDesc = col.key, col.key ~= "name"
+				m.sortKey, m.sortDesc = key, key ~= "name"
 			end
 			Refresh()
 		end)
+		f.headers[i] = h
 	end
 
 	local box = W.Box(f)
-	box:SetPoint("TOPLEFT", 20, -90)
+	box:SetPoint("TOPLEFT", 20, -116)
 	box:SetPoint("BOTTOMRIGHT", -20, 44)
 
 	f.scroll = CreateFrame("Frame", nil, box, "WowScrollBoxList")
@@ -113,7 +195,6 @@ local function Build()
 
 	f.empty = box:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	f.empty:SetPoint("CENTER")
-	f.empty:SetText(L.EMPTY)
 
 	f.stats = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.stats:SetPoint("BOTTOM", 0, 22)
@@ -121,20 +202,28 @@ local function Build()
 	f:SetScript("OnShow", Refresh)
 end
 
+-- Opens on "To rate" when someone is waiting for a rating.
 function Browser.Toggle()
 	if not f then Build() end
-	f:SetShown(not f:IsShown())
+	if f:IsShown() then
+		f:Hide()
+		return
+	end
+	mode = ns.Pending.Count() > 0 and "pending" or "customers"
+	f:Show()
 end
 
 function Browser.Init()
 	local queued = false
-	ns.Data.OnChange(function()
+	local function Queue()
 		if queued or not (f and f:IsShown()) then return end
 		queued = true
 		C_Timer.After(0.5, function()
 			queued = false
 			Refresh()
 		end)
-	end)
+	end
+	ns.Data.OnChange(Queue)
+	ns.Pending.OnChange(Queue)
 end
 table.insert(ns.modules, Browser)

@@ -90,6 +90,7 @@ local function Complete(key, s)
 	sessions[key] = nil
 	if not s.sim then ns.Stats.Add(s) end
 	if s.sim or not ns.Data.Mine(key) then
+		ns.Pending.Add(key, s)
 		ns.Prompt.Show(key, s)
 	end
 end

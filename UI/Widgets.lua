@@ -86,3 +86,17 @@ end
 function W.Date(ts)
 	return date("%d %b %Y", ts)
 end
+
+-- "14:05" for today, "11 Dec" otherwise.
+function W.When(ts)
+	if date("%Y%m%d", ts) == date("%Y%m%d", ns.Now()) then return date("%H:%M", ts) end
+	return date("%d %b", ts)
+end
+
+-- "Portal", "Water" or "Portal + Water".
+function W.ServiceText(s)
+	local what = {}
+	if s.portal then what[#what + 1] = ns.L.PORTAL end
+	if s.water then what[#what + 1] = ns.L.WATER end
+	return table.concat(what, " + ")
+end

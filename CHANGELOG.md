@@ -4,4 +4,5 @@
 - First release: service detection, chat rating prompt, star ratings with notes, shared reviews, low-rating warnings, browser, stats.
 - Channel takeover protection: backup channels, plus sync over guild, party and whispers to known users.
 - Minimap button (LibDBIcon) and LibDataBroker launcher, so button collectors like One For All list it.
+- To rate tab: unrated customers are kept so you can rate them later.
 - Fixed: sales were missed because the trade window empties before "Trade complete." Added Classic capital map IDs. `/ti debug` shows the last trade.
