@@ -158,15 +158,11 @@ local function Slash(msg)
 		return
 	end
 	if ns.Comm then ns.Comm.EnsureJoined() end -- slash is a hardware event
-	local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+	local cmd = (msg or ""):match("^%s*(%S*)")
 	cmd = (cmd or ""):lower()
 
 	if cmd == "" then
 		ns.Browser.Toggle()
-	elseif cmd == "rate" then
-		local key = ns.NameKey(rest)
-		if not key then return ns.Print(L.NEED_NAME) end
-		ns.RateFrame.Open(key)
 	elseif cmd == "stats" then
 		ns.Print(ns.Stats.Text())
 	elseif cmd == "anywhere" then

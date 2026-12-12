@@ -39,6 +39,7 @@ local function LoadMine()
 end
 
 local function Save()
+	if not ns.Pending.WasServed(current) then return ns.Print(L.NOT_SERVED) end
 	if not rating then return ns.Print(L.PICK_STARS) end
 	ns.Data.SetMine(current, rating, f.note:GetText())
 	ns.Comm.SendReview(current, ns.playerKey)
@@ -75,13 +76,22 @@ local function Build()
 	f.summary = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	f.summary:SetPoint("TOP", f.name, "BOTTOM", 0, -4)
 
-	local label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	-- Rating controls; hidden for customers you haven't served.
+	local ed = CreateFrame("Frame", nil, f)
+	ed:SetAllPoints()
+	f.editor = ed
+
+	f.locked = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	f.locked:SetPoint("TOP", 0, -140)
+	f.locked:SetText(L.NOT_SERVED)
+
+	local label = ed:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	label:SetPoint("TOPLEFT", 24, -90)
 	label:SetText(L.YOUR_RATING)
 
 	f.stars = {}
 	for i = 1, 5 do
-		local b = CreateFrame("Button", nil, f)
+		local b = CreateFrame("Button", nil, ed)
 		b:SetSize(26, 26)
 		b:SetPoint("LEFT", label, "RIGHT", 8 + (i - 1) * 28, 0)
 		b.tex = b:CreateTexture(nil, "ARTWORK")
@@ -94,14 +104,14 @@ local function Build()
 		f.stars[i] = b
 	end
 
-	local noteLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	local noteLabel = ed:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	noteLabel:SetPoint("TOPLEFT", 24, -122)
 	noteLabel:SetText(L.NOTE)
 
-	f.counter = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.counter = ed:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.counter:SetPoint("TOPRIGHT", -24, -122)
 
-	local box = W.Box(f)
+	local box = W.Box(ed)
 	box:SetPoint("TOPLEFT", 20, -136)
 	box:SetPoint("TOPRIGHT", -20, -136)
 	box:SetHeight(64)
@@ -120,11 +130,11 @@ local function Build()
 	box:EnableMouse(true)
 	box:SetScript("OnMouseDown", function() f.note:SetFocus() end)
 
-	local save = W.Button(f, L.SAVE, 100)
+	local save = W.Button(ed, L.SAVE, 100)
 	save:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
 	save:SetScript("OnClick", Save)
 
-	f.delete = W.Button(f, L.DELETE, 150)
+	f.delete = W.Button(ed, L.DELETE, 150)
 	f.delete:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -6)
 	f.delete:SetScript("OnClick", Delete)
 
@@ -156,6 +166,9 @@ function RateFrame.Open(key)
 	if not f then Build() end
 	current = key
 	f.name:SetText(ns.Display(key))
+	local canRate = ns.Pending.WasServed(key)
+	f.editor:SetShown(canRate)
+	f.locked:SetShown(not canRate)
 	LoadMine()
 	RefreshList()
 	f:Show()

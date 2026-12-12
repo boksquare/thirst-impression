@@ -409,7 +409,7 @@ Test("sessions expire", function()
 	Eq(#prompts, 0)
 end)
 
--- To rate list -------------------------------------------------------------------
+-- To Rate list -------------------------------------------------------------------
 
 local Pending = ns.Pending
 
@@ -463,6 +463,37 @@ Test("remove and cap", function()
 	for _, r in ipairs(Pending.Rows()) do keep[r.key] = true end
 	Eq(keep["C1-MyRealm"], nil, "oldest dropped")
 	Eq(keep["C" .. (Pending.MAX + 5) .. "-MyRealm"], true, "newest kept")
+end)
+
+-- Served customers ---------------------------------------------------------------
+
+Test("only served customers can be rated", function()
+	Eq(Pending.WasServed("Buyer-MyRealm"), false)
+	Trade("Buyer", 500, true)
+	Eq(Pending.WasServed("Buyer-MyRealm"), true)
+	Data.SetMine("Buyer-MyRealm", 4, "") -- rated: still served after leaving the To Rate list
+	Eq(Pending.WasServed("Buyer-MyRealm"), true)
+end)
+
+Test("repeat buyer you already rated stays served", function()
+	Data.SetMine("Buyer-MyRealm", 4, "")
+	Trade("Buyer", 500, true)
+	Eq(ns.db.served["Buyer-MyRealm"] ~= nil, true)
+end)
+
+Test("a trade without a service doesn't count", function()
+	Trade("Buyer", 500, false)
+	Eq(Pending.WasServed("Buyer-MyRealm"), false)
+end)
+
+Test("reviews and To Rate lists from before the update count as served", function()
+	ns.db.chars["Alt-MyRealm"] = { pending = { ["Waiting-MyRealm"] = { t = clock, paid = 1 } } }
+	Data.Merge("Old-MyRealm", "Alt-MyRealm", { r = 2, n = "", c = clock, u = clock }, "Alt-MyRealm")
+	Data.Merge("Stranger-MyRealm", "Other-MyRealm", { r = 5, n = "", c = clock, u = clock }, "Other-MyRealm")
+	Pending.Seed()
+	Eq(Pending.WasServed("Waiting-MyRealm"), true)
+	Eq(Pending.WasServed("Old-MyRealm"), true, "alt's review")
+	Eq(Pending.WasServed("Stranger-MyRealm"), false, "someone else's review")
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

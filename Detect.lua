@@ -89,6 +89,7 @@ end
 local function Complete(key, s)
 	sessions[key] = nil
 	ns.Stats.Add(s)
+	ns.Pending.MarkServed(key)
 	if not ns.Data.Mine(key) then
 		ns.Pending.Add(key, s)
 		ns.Prompt.Show(key, s)

@@ -2,18 +2,30 @@ local _, ns = ...
 local L = ns.L
 local W = ns.W
 
--- Main window. Two tabs:
---   Customers  every rated customer, searchable and sortable
---   To rate    customers you served but haven't rated yet
+-- Main window. Three tabs:
+--   My Reviews         customers this character has reviewed
+--   Community Reviews  every rated customer, from all users
+--   To Rate            customers you served but haven't rated yet
 -- Footer: this character's stats.
 local Browser = {}
 ns.Browser = Browser
 
 local f
-local mode = "customers"
+local mode = "mine"
 local search = ""
+local TAB_ORDER = { "mine", "customers", "pending" }
 
 local MODES = {
+	mine = {
+		cols = {
+			{ key = "name", text = L.COL_NAME, x = 8, w = 160 },
+			{ key = "mine", text = L.COL_MINE, x = 170, w = 70 },
+			{ key = "avg", text = L.COL_AVG, x = 242, w = 60 },
+			{ key = "reviewed", text = L.COL_REVIEWED, x = 304, w = 100 },
+		},
+		sortKey = "reviewed", sortDesc = true,
+		empty = L.EMPTY_MINE,
+	},
 	customers = {
 		cols = {
 			{ key = "name", text = L.COL_NAME, x = 8, w = 170 },
@@ -43,8 +55,15 @@ local function Rows()
 	local needle = search:lower()
 	for _, row in ipairs(source) do
 		row.name = ns.Display(row.key)
-		if mode == "pending" then row.service = W.ServiceText(row) end
-		if needle == "" or row.name:lower():find(needle, 1, true) then
+		local keep = true
+		if mode == "pending" then
+			row.service = W.ServiceText(row)
+		elseif mode == "mine" then
+			local e = ns.Data.Mine(row.key)
+			keep = e ~= nil
+			if e then row.mine, row.reviewed = e.r, e.u end
+		end
+		if keep and (needle == "" or row.name:lower():find(needle, 1, true)) then
 			rows[#rows + 1] = row
 		end
 	end
@@ -60,9 +79,9 @@ end
 
 local function UpdateTabs()
 	local n = ns.Pending.Count()
-	f.tabPending:SetText(L.TAB_PENDING:format(n))
+	f.tabs.pending:SetText(L.TAB_PENDING:format(n))
 	-- Selected tab: lit with white text. Other tab: dimmed text.
-	for tab, m in pairs({ [f.tabCustomers] = "customers", [f.tabPending] = "pending" }) do
+	for m, tab in pairs(f.tabs) do
 		local fs = tab:GetFontString()
 		if m == mode then
 			tab:LockHighlight()
@@ -138,6 +157,10 @@ local function InitRow(button, row)
 		button.cells[2]:SetText(row.service)
 		button.cells[3]:SetText(ns.FormatMoney(row.paid))
 		button.cells[4]:SetText(W.When(row.t))
+	elseif mode == "mine" then
+		button.cells[2]:SetText(W.RatingText(row.mine))
+		button.cells[3]:SetText(W.RatingText(row.avg))
+		button.cells[4]:SetText(W.Date(row.reviewed))
 	else
 		button.cells[2]:SetText(W.RatingText(row.avg))
 		button.cells[3]:SetText(row.count)
@@ -148,13 +171,20 @@ end
 local function Build()
 	f = W.Window("ThirstImpressionBrowser", 460, 480, L.TITLE)
 
-	f.tabCustomers = W.Button(f, L.TAB_CUSTOMERS, 110)
-	f.tabCustomers:SetPoint("TOPLEFT", 24, -40)
-	f.tabCustomers:SetScript("OnClick", function() SetMode("customers") end)
-
-	f.tabPending = W.Button(f, "", 110)
-	f.tabPending:SetPoint("LEFT", f.tabCustomers, "RIGHT", 6, 0)
-	f.tabPending:SetScript("OnClick", function() SetMode("pending") end)
+	f.tabs = {}
+	local labels = { mine = L.TAB_MINE, customers = L.TAB_CUSTOMERS, pending = "" }
+	local prev
+	for _, m in ipairs(TAB_ORDER) do
+		local tab = W.Button(f, labels[m], 134)
+		if prev then
+			tab:SetPoint("LEFT", prev, "RIGHT", 6, 0)
+		else
+			tab:SetPoint("TOPLEFT", 24, -40)
+		end
+		tab:SetScript("OnClick", function() SetMode(m) end)
+		f.tabs[m] = tab
+		prev = tab
+	end
 
 	local searchBox = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
 	searchBox:SetSize(180, 20)
@@ -211,14 +241,14 @@ local function Build()
 	f:SetScript("OnShow", Refresh)
 end
 
--- Opens on "To rate" when someone is waiting for a rating.
+-- Opens on "To Rate" when someone is waiting for a rating, else on My Reviews.
 function Browser.Toggle()
 	if not f then Build() end
 	if f:IsShown() then
 		f:Hide()
 		return
 	end
-	mode = ns.Pending.Count() > 0 and "pending" or "customers"
+	mode = ns.Pending.Count() > 0 and "pending" or "mine"
 	f:Show()
 end
 

@@ -1,12 +1,14 @@
 local _, ns = ...
 
 -- Customers served but not rated yet (per character), so prompts lost in
--- busy chat can be rated later from the "To rate" tab.
+-- busy chat can be rated later from the "To Rate" tab.
+-- Also the served list (per account): only customers you served can be rated.
 local Pending = {}
 ns.Pending = Pending
 table.insert(ns.modules, Pending)
 
 Pending.MAX = 100
+Pending.SERVED_MAX = 5000
 
 local listeners = {}
 
@@ -24,6 +26,30 @@ local function List()
 	return c.pending
 end
 
+local function Served()
+	ns.db.served = ns.db.served or {}
+	return ns.db.served
+end
+
+-- Keeps the newest n entries of a { [key] = { t = time } } or { [key] = time } table.
+local function Trim(list, n, time)
+	local keys = {}
+	for k in pairs(list) do keys[#keys + 1] = k end
+	if #keys <= n then return end
+	table.sort(keys, function(a, b) return time(list[a]) > time(list[b]) end)
+	for i = n + 1, #keys do list[keys[i]] = nil end
+end
+
+function Pending.MarkServed(key)
+	Served()[key] = ns.Now()
+	Trim(Served(), Pending.SERVED_MAX, function(t) return t end)
+end
+
+-- True if any of your characters served this customer (or already reviewed them).
+function Pending.WasServed(key)
+	return Served()[key] ~= nil or ns.Data.Mine(key) ~= nil
+end
+
 function Pending.Add(key, s)
 	local list = List()
 	local old = list[key]
@@ -33,13 +59,7 @@ function Pending.Add(key, s)
 		portal = (s.portal or (old and old.portal)) and true or nil,
 		water = (s.water or (old and old.water)) and true or nil,
 	}
-	-- Keep the newest MAX entries.
-	local keys = {}
-	for k in pairs(list) do keys[#keys + 1] = k end
-	if #keys > Pending.MAX then
-		table.sort(keys, function(a, b) return list[a].t > list[b].t end)
-		for i = Pending.MAX + 1, #keys do list[keys[i]] = nil end
-	end
+	Trim(list, Pending.MAX, function(e) return e.t end)
 	Changed()
 end
 
@@ -65,7 +85,24 @@ function Pending.Rows()
 	return rows
 end
 
+-- Customers served before the served list existed: anyone your characters
+-- reviewed or still have on their To Rate list.
+function Pending.Seed()
+	local served = Served()
+	if ns.db.servedSeeded then return end
+	for customer, byAuthor in pairs(ns.db.reviews) do
+		for author, e in pairs(byAuthor) do
+			if ns.db.chars[author] and not e.d then served[customer] = served[customer] or e.c end
+		end
+	end
+	for _, c in pairs(ns.db.chars) do
+		for key, e in pairs(c.pending or {}) do served[key] = served[key] or e.t end
+	end
+	ns.db.servedSeeded = true
+end
+
 function Pending.Init()
+	Pending.Seed()
 	-- Saving a rating for a customer takes them off the list.
 	ns.Data.OnChange(function(customer)
 		if List()[customer] and ns.Data.Mine(customer) then Pending.Remove(customer) end

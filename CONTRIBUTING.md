@@ -21,7 +21,7 @@
 | `Core.lua` | Startup, events, slash commands, settings |
 | `Data.lua` | Review storage, merge rules, averages |
 | `Detect.lua` | Detecting trades, portals and party changes. Capital map IDs, portal spells and conjured item IDs are listed at the top. |
-| `Pending.lua` | The To rate list |
+| `Pending.lua` | The To Rate list and served customers |
 | `Comm.lua` | Sync (channel, guild, party, whispers) |
 | `UI/` | Chat link, rate window, warning popup, main window, minimap button |
 | `Locales/` | All user-facing text. Copy `enUS.lua` to add a language. |

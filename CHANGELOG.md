@@ -6,6 +6,8 @@
 - Minimap button (LibDBIcon) and LibDataBroker launcher, so button collectors like One For All list it.
 - Selected tab in the main window is highlighted.
 - The hidden addon channel stays after General, Trade and other channels, so /1, /2 keep their usual numbers.
-- Removed the `/ti sim` test command.
-- To rate tab: unrated customers are kept so you can rate them later.
+- Removed the `/ti sim` and `/ti rate` commands.
+- To Rate tab: unrated customers are kept so you can rate them later.
+- Tabs: My Reviews, Community Reviews, To Rate.
+- You can only rate customers you've served. Others open read-only.
 - Fixed: sales were missed because the trade window empties before "Trade complete." Added Classic capital map IDs. `/ti debug` shows the last trade.
