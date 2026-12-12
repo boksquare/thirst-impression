@@ -186,7 +186,10 @@ end
 -- Startup -------------------------------------------------------------------
 
 ns.On("ADDON_LOADED", function(name)
-	if name == ADDON then InitDB() end
+	if name ~= ADDON then return end
+	InitDB()
+	local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+	ns.version = meta and meta(ADDON, "Version")
 end)
 
 ns.On("PLAYER_LOGIN", function()

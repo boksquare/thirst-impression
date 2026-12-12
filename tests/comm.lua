@@ -120,6 +120,9 @@ local function Client(name, opts)
 		assert(loadfile(path))("ThirstImpression", ns)
 	end
 	c.ns = ns
+	c.prints = {}
+	ns.Print = function(m) c.prints[#c.prints + 1] = m end
+	ns.version = opts.version or "1.0.1"
 	ns.realm = "R"
 	ns.playerKey = c.key
 	ns.db = { reviews = {}, settings = {}, chars = {} }
@@ -355,6 +358,33 @@ Check(a.ns.db.comm.peers["Olaf-R"] == nil, "old protocol sender not a peer")
 OldReview(2)
 Check(a.ns.Data.Get("Fake-R", "Olaf-R") ~= nil, "same route works on current protocol")
 old.online, a.group = false, nil
+
+-- Update notice: needs two players on a newer version, once per session.
+local function Says(cl, text)
+	for _, m in ipairs(cl.prints) do
+		if m:find(text, 1, true) then return true end
+	end
+	return false
+end
+local up = Client("Uma", { group = 8 })
+local new1 = Client("Ned", { group = 8, version = "1.0.2" })
+up.ns.Comm.HelloAll(); new1.ns.Comm.SendHello("PARTY")
+RunTimers(10)
+Check(not Says(up, "is out"), "one newer player is not enough")
+local fake = Client("Fay", { group = 8, version = "9.9.9" })
+fake.ns.Comm.SendHello("PARTY")
+RunTimers(10)
+Check(Says(up, "Version 1.0.2 is out (you have 1.0.1)"), "two newer players: names the version both reached")
+local n = #up.prints
+Client("Nia", { group = 8, version = "1.0.3" }).ns.Comm.SendHello("PARTY")
+RunTimers(10)
+Check(#up.prints == n, "shown once per session")
+Check(Says(new1, "Version 1.0.3 is out (you have 1.0.2)"), "1.0.2 player told about 1.0.3")
+Check(not Says(fake, "is out"), "newest player sees nothing")
+local tb = Client("Tess", { group = 8, version = "1.0.1-test" })
+Check(#tb.prints == 0, "test builds never show it")
+for _, cl in ipairs({ up, new1, fake, tb }) do cl.online, cl.group = false, nil end
+byKey["Nia-R"].online, byKey["Nia-R"].group = false, nil
 
 -- 7. Channel numbers: ours never takes /1, /2 ... -------------------------------------
 

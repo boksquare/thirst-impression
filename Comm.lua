@@ -1,9 +1,12 @@
 local _, ns = ...
+local L = ns.L
 
 -- Sharing reviews between addon users.
 --   R  one review, sent when a mage saves/edits/deletes.
 --   H  digest of all reviews in 64 buckets.
 --   B  full contents of one bucket, sent in reply to a differing digest.
+-- Every message also carries the protocol (v) and addon version (av); older
+-- clients ignore fields they don't know.
 -- Every client merges what it hears, so all copies converge.
 --
 -- Routes: a hidden custom channel (realm-wide), plus guild, party/raid and
@@ -21,6 +24,7 @@ Comm.CHANNELS = {
 }
 Comm.PROTOCOL = 2
 Comm.MIN_PROTOCOL = 2   -- 1 = betas without the served-customer check; ignored
+Comm.UPDATE_PLAYERS = 2 -- players on a newer version before we say so
 Comm.HELLO_INTERVAL = 900
 Comm.BUCKET_COOLDOWN = 60    -- don't resend the same bucket on the same route more often than this
 Comm.ROWS_PER_MSG = 30
@@ -329,6 +333,7 @@ local function Send(msg, prio, route)
 		return false
 	end
 	msg.v = Comm.PROTOCOL
+	msg.av = ns.version
 	Comm:SendCommMessage(Comm.PREFIX, Encode(msg), dist, target, prio or "BULK")
 	return true
 end
@@ -471,6 +476,46 @@ local function MergeRow(row, sender)
 	end
 end
 
+-- Update notice ---------------------------------------------------------------
+
+-- "1.2.3" -> { 1, 2, 3 }. Anything else (test builds, junk) -> nil.
+local function ParseVersion(v)
+	if type(v) ~= "string" or #v > 20 then return nil end
+	local a, b, c = v:match("^(%d+)%.(%d+)%.(%d+)$")
+	if a then return { tonumber(a), tonumber(b), tonumber(c) } end
+end
+
+local function Newer(x, y)
+	for i = 1, 3 do
+		if x[i] ~= y[i] then return x[i] > y[i] end
+	end
+	return false
+end
+
+local newerBy = {} -- [sender] = { v = "1.2.3", p = parsed }, players on a newer version
+local newerCount = 0
+local updateShown = false
+
+-- Says once per session that an update is out, when at least UPDATE_PLAYERS
+-- different players are on a newer version. Names the version that many players
+-- have reached, so one player claiming a fake version changes nothing.
+local function NoteVersion(av, sender)
+	if updateShown then return end
+	local mine, theirs = ParseVersion(ns.version), ParseVersion(av)
+	if not (mine and theirs and Newer(theirs, mine)) then return end
+	if not newerBy[sender] then
+		if newerCount >= 50 then return end
+		newerCount = newerCount + 1
+	end
+	newerBy[sender] = { v = av, p = theirs }
+	if newerCount < Comm.UPDATE_PLAYERS then return end
+	local list = {}
+	for _, e in pairs(newerBy) do list[#list + 1] = e end
+	table.sort(list, function(a, b) return Newer(a.p, b.p) end)
+	updateShown = true
+	ns.Print(L.UPDATE:format(list[Comm.UPDATE_PLAYERS].v, ns.version))
+end
+
 local ROUTES = { CHANNEL = true, GUILD = true, PARTY = true, RAID = true }
 
 function Comm.OnMessage(_, payload, distribution, sender)
@@ -486,6 +531,7 @@ function Comm.OnMessage(_, payload, distribution, sender)
 	end
 	local msg = Decode(payload)
 	if not msg or (tonumber(msg.v) or 0) < Comm.MIN_PROTOCOL then return end
+	NoteVersion(msg.av, sender)
 
 	CDB().peers[sender] = ns.Now()
 	offlineUntil[sender] = nil

@@ -14,6 +14,7 @@ WoW: Forever addon for mages. Rate the customers who buy your water and portals;
 - **To Rate** tab: sales you haven't rated yet.
 - Per-character stats: customers, ports, water, gold.
 - Minimap button. Works with One For All and other button collectors.
+- Tells you when a newer version is out (seen from other users).
 
 Mages only.
 
