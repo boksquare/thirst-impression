@@ -39,6 +39,7 @@ Addons can't use the internet. Reviews sync in-game between online addon users o
 ## Limits
 
 - Addons can't see who clicked a portal, so a port only counts when the payer was in your party when you cast it.
+- Horde and Alliance ratings are separate: addon data can't cross factions.
 - The hidden channel uses one chat channel slot.
 
 ## Contributing

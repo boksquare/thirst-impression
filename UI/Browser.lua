@@ -61,8 +61,17 @@ end
 local function UpdateTabs()
 	local n = ns.Pending.Count()
 	f.tabPending:SetText(L.TAB_PENDING:format(n))
-	f.tabCustomers:SetEnabled(mode ~= "customers")
-	f.tabPending:SetEnabled(mode ~= "pending")
+	-- Selected tab: lit with white text. Other tab: dimmed text.
+	for tab, m in pairs({ [f.tabCustomers] = "customers", [f.tabPending] = "pending" }) do
+		local fs = tab:GetFontString()
+		if m == mode then
+			tab:LockHighlight()
+			fs:SetTextColor(1, 1, 1)
+		else
+			tab:UnlockHighlight()
+			fs:SetTextColor(0.6, 0.6, 0.6)
+		end
+	end
 end
 
 local function Refresh()
