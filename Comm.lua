@@ -19,7 +19,8 @@ Comm.PREFIX = "ThirstImp"
 Comm.CHANNELS = {
 	"ThirstImpression", "ThirstImpression2", "ThirstImpression3", "ThirstImpression4", "ThirstImpression5",
 }
-Comm.PROTOCOL = 1
+Comm.PROTOCOL = 2
+Comm.MIN_PROTOCOL = 2   -- 1 = betas without the served-customer check; ignored
 Comm.HELLO_INTERVAL = 900
 Comm.BUCKET_COOLDOWN = 60    -- don't resend the same bucket on the same route more often than this
 Comm.ROWS_PER_MSG = 30
@@ -464,7 +465,7 @@ function Comm.OnMessage(_, payload, distribution, sender)
 		return
 	end
 	local msg = Decode(payload)
-	if not msg then return end
+	if not msg or (tonumber(msg.v) or 0) < Comm.MIN_PROTOCOL then return end
 
 	CDB().peers[sender] = ns.Now()
 	offlineUntil[sender] = nil

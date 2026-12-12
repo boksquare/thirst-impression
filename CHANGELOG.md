@@ -10,4 +10,5 @@
 - To Rate tab: unrated customers are kept so you can rate them later.
 - Tabs: My Reviews, Community Reviews, To Rate.
 - You can only rate customers you've served. Others open read-only.
+- Sync version 2: reviews from beta versions are ignored. Everyone needs 1.0.0 to share reviews.
 - Fixed: sales were missed because the trade window empties before "Trade complete." Added Classic capital map IDs. `/ti debug` shows the last trade.

@@ -325,6 +325,23 @@ Check(a.filters.CHAT_MSG_CHANNEL_NOTICE(nil, "x", "YOU_JOINED", "", "", "5. Thir
 Check(a.filters.CHAT_MSG_CHANNEL(nil, "x", "hi", "", "", "2. Trade", "", "", 0, 2, "Trade") == false,
 	"other channels untouched")
 
+-- Old versions are ignored.
+local old = Client("Olaf", { group = 7 })
+a.group = 7
+RunTimers(60)
+local function OldReview(proto)
+	old.ns.Comm.PROTOCOL = proto
+	old.ns.Data.SetMine("Fake-R", proto, "never served")
+	old.ns.Comm.SendReview("Fake-R", "Olaf-R")
+	RunTimers(10)
+end
+OldReview(1)
+Check(a.ns.Data.Get("Fake-R", "Olaf-R") == nil, "old protocol review ignored")
+Check(a.ns.db.comm.peers["Olaf-R"] == nil, "old protocol sender not a peer")
+OldReview(2)
+Check(a.ns.Data.Get("Fake-R", "Olaf-R") ~= nil, "same route works on current protocol")
+old.online, a.group = false, nil
+
 -- 7. Channel numbers: ours never takes /1, /2 ... -------------------------------------
 
 for _, ch in pairs(channels) do ch.password, ch.banned = nil, {} end
