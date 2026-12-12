@@ -195,6 +195,8 @@ local function ChannelFilter(_, _, _, _, _, channelString, _, _, _, _, baseName)
 end
 
 -- Hides "No player named X is currently playing." for our own whisper hellos.
+-- The game may write the name oddly ("Name Realm-"), so only the part before
+-- the first space or hyphen is compared with players whispered in the last 10s.
 local notFoundPattern
 local function SystemFilter(_, _, msg)
 	msg = ns.Safe(msg)
@@ -204,10 +206,17 @@ local function SystemFilter(_, _, msg)
 			:gsub("%%s", "(.+)") .. "$"
 	end
 	local name = msg:match(notFoundPattern)
-	local key = name and ns.NameKey(name)
-	if not key or not whispered[key] or GetTime() - whispered[key] > 10 then return false end
-	offlineUntil[key] = GetTime() + Comm.OFFLINE_BACKOFF
-	return true
+	local base = name and name:match("^[^%s%-]+")
+	if not base then return false end
+	base = base:lower()
+	local hit = false
+	for key, at in pairs(whispered) do
+		if GetTime() - at <= 10 and key:match("^[^%-]+"):lower() == base then
+			offlineUntil[key] = GetTime() + Comm.OFFLINE_BACKOFF
+			hit = true
+		end
+	end
+	return hit
 end
 
 local function AddFilters()
@@ -293,6 +302,13 @@ local function Decode(payload)
 	if ok and type(msg) == "table" then return msg end
 end
 
+-- Same-realm players are whispered by name only, the normal way.
+local function WhisperTarget(key)
+	local name, realm = key:match("^([^%-]+)%-(.*)$")
+	if name and realm == ns.realm then return name end
+	return key
+end
+
 local function IsWhisper(route)
 	return route:sub(1, 2) == "W:"
 end
@@ -306,7 +322,7 @@ local function Send(msg, prio, route)
 		if not id then return false end
 		dist, target = "CHANNEL", tostring(id)
 	elseif IsWhisper(route) then
-		dist, target = "WHISPER", route:sub(3)
+		dist, target = "WHISPER", WhisperTarget(route:sub(3))
 	elseif route == "GUILD" or route == "PARTY" or route == "RAID" then
 		dist = route
 	else

@@ -55,7 +55,7 @@ assert(loadfile("Libs/LibDeflate/LibDeflate.lua"))()
 
 local clients, byKey = {}, {}
 local channels = {} -- [name] = { password = bool, banned = {}, members = {} }
-local stats = { sent = 0, whispers = 0, whisperTo = {} }
+local stats = { sent = 0, whispers = 0, whisperTo = {}, targets = {} }
 
 local function Chan(name)
 	channels[name] = channels[name] or { banned = {}, members = {} }
@@ -89,8 +89,10 @@ function Fake.Embed(_, target)
 			end
 		elseif dist == "WHISPER" then
 			stats.whispers = stats.whispers + 1
-			stats.whisperTo[to] = (stats.whisperTo[to] or 0) + 1
-			local c = byKey[to]
+			stats.targets[to] = true
+			local key = to:find("-", 1, true) and to or (to .. "-R") -- bare name = same realm
+			stats.whisperTo[key] = (stats.whisperTo[key] or 0) + 1
+			local c = byKey[key]
 			if c and c.online then
 				Deliver(from, c, prefix, text, dist)
 			else
@@ -318,6 +320,18 @@ Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", a.systemMsgs[1]) == true
 Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", "Some other message") == false, "other lines kept")
 a.ns.Comm.WhisperHellos()
 Check((stats.whisperTo["Finn-R"] or 0) == before + 1, "offline peer backed off")
+Check(stats.targets.Finn and not stats.targets["Finn-R"], "same-realm peer whispered by name only")
+
+-- Odd name format seen in-game: 'Name Realm-'. Each part of a split hello errors.
+a.ns.db.comm.peers["Jan-R"] = clock
+a.ns.Comm.WhisperHellos()
+local odd = "No player named 'Jan R-' is currently playing."
+Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", odd) == true, "odd name format hidden")
+Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", odd) == true, "second part hidden too")
+Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", "No player named 'Bob' is currently playing.") == false,
+	"not-found for someone we didn't whisper is kept")
+RunTimers(20)
+Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", odd) == false, "only within 10s of our whisper")
 
 -- Hidden channel chatter filtered.
 Check(a.filters.CHAT_MSG_CHANNEL_NOTICE(nil, "x", "YOU_JOINED", "", "", "5. ThirstImpression3", "", "", 0, 5,

@@ -2,6 +2,7 @@
 
 ## 1.0.1
 - No more "No player named ... is currently playing" lines: other users are only whispered when the main channel is taken over.
+- When whispers are used, those lines are now hidden. Players on your realm are whispered by name only.
 
 ## 1.0.0
 - First release: service detection, chat rating prompt, star ratings with notes, shared reviews, low-rating warnings, browser, stats.
