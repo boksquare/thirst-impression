@@ -110,7 +110,7 @@ end
 
 local function Client(name, opts)
 	opts = opts or {}
-	local c = { key = name .. "-R", frames = {}, filters = {}, chanByID = {}, systemMsgs = {}, online = true,
+	local c = { key = name .. "-R", frames = {}, filters = {}, chanByID = opts.chans or {}, systemMsgs = {}, online = true,
 		guild = opts.guild, group = opts.group }
 	building = c
 	local ns = {}
@@ -144,6 +144,10 @@ local function Client(name, opts)
 		IsInGuild = function() return c.guild ~= nil end,
 		IsInGroup = function() return c.group ~= nil end,
 		IsInRaid = function() return false end,
+		ChannelAt = function(i) return c.chanByID[i] end,
+		Swap = function(i, j)
+			c.chanByID[i], c.chanByID[j] = c.chanByID[j], c.chanByID[i]
+		end,
 	}
 	for k, fn in pairs(api) do ns.Comm.api[k] = fn end
 	clients[#clients + 1] = c
@@ -320,6 +324,25 @@ Check(a.filters.CHAT_MSG_CHANNEL_NOTICE(nil, "x", "YOU_JOINED", "", "", "5. Thir
 	"ThirstImpression3") == true, "channel notices hidden")
 Check(a.filters.CHAT_MSG_CHANNEL(nil, "x", "hi", "", "", "2. Trade", "", "", 0, 2, "Trade") == false,
 	"other channels untouched")
+
+-- 7. Channel numbers: ours never takes /1, /2 ... -------------------------------------
+
+for _, ch in pairs(channels) do ch.password, ch.banned = nil, {} end
+local gil = Client("Gil", { chans = { "General", "Trade" } })
+RunTimers(60)
+Check(gil.chanByID[1] == "General" and gil.chanByID[2] == "Trade" and gil.ns.Comm.ChannelID() == 3,
+	"joins after default channels")
+gil.chanByID[4] = "LocalDefense" -- a channel joined after ours
+Fire(gil, "CHANNEL_UI_UPDATE")
+Check(gil.chanByID[3] == "LocalDefense" and gil.ns.Comm.ChannelID() == 4, "moved behind later channel")
+
+local h = Client("Hal") -- no default channels: joins after waiting, then moves back
+RunTimers(60)
+Check(h.ns.Comm.ChannelID() == 1, "joins alone after timeout")
+h.chanByID[2], h.chanByID[3] = "General", "Trade"
+Fire(h, "CHANNEL_UI_UPDATE")
+Check(h.chanByID[1] == "General" and h.chanByID[2] == "Trade" and h.ns.Comm.ChannelID() == 3,
+	"gives /1 back to General")
 
 print(failed == 0 and "comm: all passed" or ("comm: %d failed"):format(failed))
 os.exit(failed == 0 and 0 or 1)

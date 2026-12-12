@@ -17,6 +17,7 @@ globals = {
 
 -- WoW API used by the addon (read-only).
 read_globals = {
+	"MAX_WOW_CHAT_CHANNELS",
 	"C_ChatInfo", "C_Map", "C_Spell", "C_Texture", "C_Timer",
 	"ChatFontNormal", "ChatFrame_AddMessageEventFilter", "ChatFrame_RemoveChannel", "ChatFrameUtil",
 	"CreateDataProvider", "CreateFrame", "CreateScrollBoxListLinearView",

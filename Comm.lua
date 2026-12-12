@@ -47,6 +47,14 @@ Comm.api = {
 	IsInGuild = function() return IsInGuild() end,
 	IsInGroup = function() return IsInGroup() end,
 	IsInRaid = function() return IsInRaid() end,
+	-- Name of the channel at a chat index (1-20), or nil if the slot is empty.
+	ChannelAt = function(i)
+		local _, name = GetChannelName(i)
+		return name
+	end,
+	Swap = C_ChatInfo and C_ChatInfo.SwapChatChannelsByChannelIndex
+		and function(a, b) return C_ChatInfo.SwapChatChannelsByChannelIndex(a, b) end,
+	MAX_CHANNELS = MAX_WOW_CHAT_CHANNELS or 20,
 }
 local api = Comm.api
 
@@ -109,6 +117,36 @@ local function HideChannel()
 	end
 end
 
+-- Moves our channel after every other joined channel, one slot at a time,
+-- so General, Trade etc. keep their usual /1, /2 ... numbers.
+local moving = false
+local function MoveToEnd()
+	if moving or not api.Swap then return end
+	moving = true
+	local id = Comm.ChannelID()
+	for _ = 1, api.MAX_CHANNELS do
+		if not id then break end
+		local nextId
+		for i = id + 1, api.MAX_CHANNELS do
+			if ns.Safe(api.ChannelAt(i)) then nextId = i; break end
+		end
+		if not nextId or not pcall(api.Swap, id, nextId) then break end
+		-- If the swap hasn't applied yet, the next CHANNEL_UI_UPDATE resumes.
+		if Comm.ChannelID() ~= nextId then break end
+		id = nextId
+	end
+	moving = false
+end
+
+-- True once any channel other than ours is joined (default channels are in).
+local function OthersJoined()
+	for i = 1, api.MAX_CHANNELS do
+		local name = ns.Safe(api.ChannelAt(i))
+		if type(name) == "string" and not OURS[name:lower()] then return true end
+	end
+	return false
+end
+
 -- Base channel name from a chat event's channelString ("5. Name") / baseName args.
 local function EventChannel(channelString, baseName)
 	baseName = Lower(ns.Safe(baseName))
@@ -162,6 +200,7 @@ end
 function Comm.OnJoined()
 	if not Comm.ChannelID() then return end
 	HideChannel()
+	MoveToEnd()
 	if GetTime() - lastChannelHello > Comm.BUCKET_COOLDOWN then
 		lastChannelHello = GetTime()
 		C_Timer.After(10, function() Comm.SendHello("CHANNEL") end)
@@ -441,7 +480,14 @@ function Comm.Init()
 	ns.On("CHAT_MSG_CHANNEL_NOTICE", OnNotice)
 	ns.On("CHAT_MSG_CHANNEL_NOTICE_USER", OnNotice)
 	ns.On("GROUP_ROSTER_UPDATE", OnGroupChanged)
-	C_Timer.After(5, Comm.EnsureJoined)
+	-- Join after the default channels so ours doesn't take /1. Gives up waiting after 30s.
+	local waited = 0
+	local function FirstJoin()
+		waited = waited + 5
+		if OthersJoined() or waited >= 30 then Comm.EnsureJoined()
+		else C_Timer.After(5, FirstJoin) end
+	end
+	C_Timer.After(5, FirstJoin)
 	C_Timer.After(30, Comm.HelloAll)
 	C_Timer.NewTicker(Comm.HELLO_INTERVAL, Comm.HelloAll)
 end
