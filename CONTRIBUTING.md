@@ -9,7 +9,11 @@
    ```bash
    lua5.1 tests/run.lua && lua5.1 tests/comm.lua
    ```
-4. Test in-game (see the README), then open a pull request saying what you changed and how you tested it.
+4. Test in-game:
+   - `/ti debug` in a capital shows `capital true` and a channel number.
+   - `/ti sim Test` shows a working **[Rate]** link.
+   - A real water sale and port sale each prompt once.
+5. Open a pull request saying what you changed and how you tested it.
 
 ## Layout
 
@@ -18,8 +22,9 @@
 | `Core.lua` | Startup, events, slash commands, settings |
 | `Data.lua` | Review storage, merge rules, averages |
 | `Detect.lua` | Detecting trades, portals and party changes. Capital map IDs, portal spells and conjured item IDs are listed at the top. |
-| `Comm.lua` | Sync over the hidden channel |
-| `UI/` | Chat link, rate window, warning popup, browser |
+| `Pending.lua` | The To rate list |
+| `Comm.lua` | Sync (channel, guild, party, whispers) |
+| `UI/` | Chat link, rate window, warning popup, main window, minimap button |
 | `Locales/` | All user-facing text. Copy `enUS.lua` to add a language. |
 
 ## Rules
@@ -30,5 +35,5 @@
 ## Releasing (maintainers)
 
 1. Bump `## Version` in `ThirstImpression.toc` and add a CHANGELOG entry.
-2. Push a tag: `git tag v1.0.1 && git push origin v1.0.1`. Tags containing `beta` or `alpha` upload as beta or alpha files.
+2. Publish a GitHub release with tag `vX.Y.Z` (or push the tag). Tags containing `beta` or `alpha` upload as beta or alpha files.
 3. GitHub Actions builds the zip, attaches it to a GitHub Release, and uploads it to CurseForge (needs the `CF_API_TOKEN` secret).
