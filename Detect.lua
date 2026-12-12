@@ -88,8 +88,8 @@ end
 
 local function Complete(key, s)
 	sessions[key] = nil
-	if not s.sim then ns.Stats.Add(s) end
-	if s.sim or not ns.Data.Mine(key) then
+	ns.Stats.Add(s)
+	if not ns.Data.Mine(key) then
 		ns.Pending.Add(key, s)
 		ns.Prompt.Show(key, s)
 	end
@@ -221,12 +221,6 @@ function Detect.OnRoster(silent)
 	for key in pairs(old) do
 		if not now[key] then Evaluate(key) end
 	end
-end
-
--- Test helper: fakes a finished port sale.
-function Detect.Simulate(key)
-	Complete(key, { paid = 25000, portal = true, sim = true })
-	ns.Warning.Check(key, true)
 end
 
 function Detect.DebugText()

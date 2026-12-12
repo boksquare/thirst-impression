@@ -11,8 +11,7 @@
    ```
 4. Test in-game:
    - `/ti debug` in a capital shows `capital true` and a channel number.
-   - `/ti sim Test` shows a working **[Rate]** link.
-   - A real water sale and port sale each prompt once.
+   - A real water sale and port sale each show a working **[Rate]** link once.
 5. Open a pull request saying what you changed and how you tested it.
 
 ## Layout

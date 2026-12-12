@@ -30,7 +30,6 @@ Mages only.
 | `/ti minimap` | Show or hide the minimap button |
 | `/ti anywhere` | Toggle detection outside capitals |
 | `/ti debug` | Diagnostics |
-| `/ti sim <name>` | Fake a sale (for testing) |
 
 ## Sharing
 

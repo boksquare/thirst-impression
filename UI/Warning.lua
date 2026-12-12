@@ -42,11 +42,10 @@ local function Build()
 	close:SetScript("OnClick", function() f:Hide() end)
 end
 
--- force: ignore the cooldown (used by /ti sim).
-function Warning.Check(key, force)
+function Warning.Check(key)
 	if not key or not ns.Data.IsLow(key) then return end
 	local now = ns.Now()
-	if not force and lastWarned[key] and now - lastWarned[key] < Warning.COOLDOWN then return end
+	if lastWarned[key] and now - lastWarned[key] < Warning.COOLDOWN then return end
 	lastWarned[key] = now
 
 	local avg, count, latest, author = ns.Data.Summary(key)
