@@ -198,9 +198,9 @@ local function ChannelFilter(_, _, _, _, _, channelString, _, _, _, _, baseName)
 	return EventChannel(channelString, baseName) ~= nil
 end
 
--- Hides "No player named X is currently playing." for our own whisper hellos.
--- The game may write the name oddly ("Name Realm-"), so only the part before
--- the first space or hyphen is compared with players whispered in the last 10s.
+-- Hides "No player named X is currently playing." for our own whisper hellos:
+-- the name (without any "-Realm") is compared with players whispered in the
+-- last 10s. Names can contain spaces on WoW: Forever ("Waterboy Juhsun").
 local notFoundPattern
 local function SystemFilter(_, _, msg)
 	msg = ns.Safe(msg)
@@ -210,7 +210,7 @@ local function SystemFilter(_, _, msg)
 			:gsub("%%s", "(.+)") .. "$"
 	end
 	local name = msg:match(notFoundPattern)
-	local base = name and name:match("^[^%s%-]+")
+	local base = name and name:match("^[^%-]+")
 	if not base then return false end
 	base = base:lower()
 	local hit = false
@@ -306,10 +306,11 @@ local function Decode(payload)
 	if ok and type(msg) == "table" then return msg end
 end
 
--- Same-realm players are whispered by name only, the normal way.
+-- Same-realm players are whispered by name only. WoW: Forever gives no realm
+-- name, so keys look like "Name-"; whispering that (with the "-") always fails.
 local function WhisperTarget(key)
 	local name, realm = key:match("^([^%-]+)%-(.*)$")
-	if name and realm == ns.realm then return name end
+	if name and (realm == "" or realm == ns.realm) then return name end
 	return key
 end
 

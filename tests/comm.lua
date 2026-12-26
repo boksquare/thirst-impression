@@ -325,16 +325,30 @@ a.ns.Comm.WhisperHellos()
 Check((stats.whisperTo["Finn-R"] or 0) == before + 1, "offline peer backed off")
 Check(stats.targets.Finn and not stats.targets["Finn-R"], "same-realm peer whispered by name only")
 
--- Odd name format seen in-game: 'Name Realm-'. Each part of a split hello errors.
+-- Each part of a split hello errors, so the same line comes twice.
 a.ns.db.comm.peers["Jan-R"] = clock
 a.ns.Comm.WhisperHellos()
-local odd = "No player named 'Jan R-' is currently playing."
+local odd = "No player named 'Jan' is currently playing."
 Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", odd) == true, "odd name format hidden")
 Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", odd) == true, "second part hidden too")
 Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", "No player named 'Bob' is currently playing.") == false,
 	"not-found for someone we didn't whisper is kept")
 RunTimers(20)
 Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM", odd) == false, "only within 10s of our whisper")
+
+-- WoW: Forever: no realm name, so keys are "Name-", and names can have a space.
+a.ns.realm = nil
+a.ns.db.comm.peers["Waterboy Juhsun-"] = clock
+a.ns.Comm.WhisperHellos()
+Check(stats.targets["Waterboy Juhsun"] and not stats.targets["Waterboy Juhsun-"],
+	"realmless key whispered without the trailing hyphen")
+Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM",
+	"No player named 'Waterboy Juhsun' is currently playing.") == true, "two-word name hidden")
+Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM",
+	"No player named 'Waterboy Juhsun-' is currently playing.") == true, "old trailing-hyphen form hidden")
+Check(a.filters.CHAT_MSG_SYSTEM(nil, "CHAT_MSG_SYSTEM",
+	"No player named 'Waterboy' is currently playing.") == false, "different player with first word only kept")
+a.ns.realm = "R"
 
 -- Hidden channel chatter filtered.
 Check(a.filters.CHAT_MSG_CHANNEL_NOTICE(nil, "x", "YOU_JOINED", "", "", "5. ThirstImpression3", "", "", 0, 5,
