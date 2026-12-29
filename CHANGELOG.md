@@ -1,8 +1,10 @@
 # Changelog
 
+## 1.0.2
+- Fixed: whispers always failed on WoW: Forever (the name was sent with a trailing "-"). The "No player named" line for offline users is now hidden, including two-word names.
+
 ## 1.0.1
 - No more "No player named ... is currently playing" lines: other users are only whispered when the main channel is taken over.
-- Fixed: whispers always failed on WoW: Forever (the name was sent with a trailing "-"). The "No player named" line for offline users is now hidden, including two-word names.
 - Update notice: says once per session when at least 2 other players are on a newer version.
 
 ## 1.0.0
